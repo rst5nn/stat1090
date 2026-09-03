@@ -107,7 +107,7 @@
                             <label class="toggle-item">
                                 <input type="checkbox" id="toggle-graph-sensor" checked onchange="toggleGraphVisibility('sensor', this.checked)">
                                 <span class="toggle-custom"></span>
-                                <span class="toggle-label">Ambient Sensor (SHT30)</span>
+                                <span class="toggle-label">Ambient Temperature & Humidity</span>
                             </label>
                             <label class="toggle-item">
                                 <input type="checkbox" id="toggle-graph-memory" checked onchange="toggleGraphVisibility('memory', this.checked)">
@@ -472,7 +472,7 @@
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="title-icon icon-cyan">
                             <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"></path>
                         </svg>
-                        <h2>Ambient Sensor (SHT30)</h2>
+                        <h2>Ambient Temperature & Humidity</h2>
                     </div>
                     <div class="card-actions">
                         <button class="btn btn-sm btn-outline" onclick="saveGraphImage('sensor', this)" title="Save Image PNG">
@@ -493,7 +493,7 @@
                 </div>
                 <div class="card-body img-container" onclick="openModal('sensor')">
                     <div class="loader-overlay" id="loader-sensor"><div class="spinner"></div></div>
-                    <img id="img-sensor" src="" alt="Ambient Sensor (SHT30) Graph" class="graph-img">
+                    <img id="img-sensor" src="" alt="Ambient Temperature & Humidity Graph" class="graph-img">
                 </div>
             </article>
 

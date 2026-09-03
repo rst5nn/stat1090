@@ -494,7 +494,7 @@ function openModal(graphType) {
         'traffic': 'Landings & Departures (Hourly)',
         'cpu': 'Decoder CPU Usage',
         'temperature': 'System Temperature',
-        'sensor': 'Ambient Sensor (SHT30 Temperature & Humidity)',
+        'sensor': 'Ambient Temperature & Humidity',
         'memory': 'Memory Utilization'
     };
 

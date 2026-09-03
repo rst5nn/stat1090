@@ -73,7 +73,7 @@ All graphs follow a high-contrast dark/bright design system with mirrored Y-axes
 | `traffic` | `stat1090_ops-landings.rrd`, `stat1090_ops-departures.rrd` | Cumulative hourly flight counter (sawtooth area chart resetting on the hour). Landings (`#34d399`), Departures (`#38bdf8`), Max/Hour peak stats. |
 | `temperature` | `stat1090-localhost/stat1090_temperature-cpu_thermal.rrd` | System CPU/GPU thermal zone temperatures in °C. Symmetrical left and right Y-axes (`°C`), Avg/Max/Min GPRINT stats. |
 | `memory` | `stat1090_memory-used.rrd`, `stat1090_memory-buffers.rrd`, `stat1090_memory-cached.rrd`, `stat1090_memory-free.rrd` | Memory utilization stacked area chart (`Used`, `Buffers`, `Cache`, `Free`) in Bytes. htop-style calculation. |
-| `sensor` | `stat1090_temperature-ambient.rrd`, `stat1090_humidity-ambient.rrd` | SHT30 I2C sensor ambient temperature (°C, `#34d399`) and relative humidity (% RH, `#38bdf8`), with CPU temperature reference line (`#888888`). |
+| `sensor` | `stat1090_temperature-ambient.rrd`, `stat1090_humidity-ambient.rrd` | Ambient temperature (°C, green line and light green area fill underneath, reflecting System Temperature styling) and relative humidity (0 to 100% RH, `#38bdf8`). |
 
 ---
 
