@@ -9,7 +9,7 @@ echo " Installing stat1090 - Standalone ADS-B Analytics"
 echo "---------------------------------------------------"
 
 # 1. Dependencies
-for pkg in rrdtool collectd-core python3; do
+for pkg in rrdtool collectd-core python3 python3-smbus2; do
     if ! dpkg -s "$pkg" &>/dev/null; then
         echo "Installing $pkg..."
         apt-get install -y "$pkg"
@@ -40,6 +40,17 @@ chmod +x "$IPATH"/scripts/*.sh "$IPATH"/*.sh
 # 5. Config files (preserve user config, backup pre-stat1090 collectd.conf)
 if [[ ! -f /etc/default/stat1090.conf ]]; then
     cp "$REPO"/stat1090.conf /etc/default/stat1090.conf
+elif ! grep -q "\[sensor\]" /etc/default/stat1090.conf; then
+    cat >> /etc/default/stat1090.conf <<'EOF'
+
+[sensor]
+# Enable SHT30 I2C temperature & humidity sensor collection (true/false)
+enabled = true
+# I2C bus number (e.g. 2 for /dev/i2c-2)
+i2c_bus = 2
+# I2C device address in hex (default 0x44)
+i2c_addr = 0x44
+EOF
 fi
 if [[ -f /etc/collectd/collectd.conf ]] && [[ ! -f /etc/collectd/collectd.conf.pre-stat1090 ]]; then
     cp /etc/collectd/collectd.conf /etc/collectd/collectd.conf.pre-stat1090

@@ -418,9 +418,16 @@ case "$TYPE" in
         TEMP_RRD=""
         TEMP_SCALE=1
         DB_BASE=$(dirname "$DB_DIR")
-        for rrd in "$DB_BASE/stat1090-localhost/stat1090_temperature-"*.rrd; do
-            [[ -f "$rrd" ]] && { TEMP_RRD="$rrd"; break; }
-        done
+        if [[ -f "$DB_BASE/stat1090-localhost/stat1090_temperature-cpu_thermal.rrd" ]]; then
+            TEMP_RRD="$DB_BASE/stat1090-localhost/stat1090_temperature-cpu_thermal.rrd"
+        else
+            for rrd in "$DB_BASE/stat1090-localhost/stat1090_temperature-"*.rrd; do
+                if [[ "$rrd" != *"ambient"* && "$rrd" != *"sht30"* && -f "$rrd" ]]; then
+                    TEMP_RRD="$rrd"
+                    break
+                fi
+            done
+        fi
         if [[ -z "$TEMP_RRD" && -f "$DB_BASE/table-localhost/gauge-cpu_temp.rrd" ]]; then
             TEMP_RRD="$DB_BASE/table-localhost/gauge-cpu_temp.rrd"
             TEMP_SCALE=1000
@@ -453,6 +460,78 @@ case "$TYPE" in
             "GPRINT:temp_avg:Avg\:%4.1lf°C   " \
             "GPRINT:temp_max:Max\:%4.1lf°C   " \
             "GPRINT:temp_min:Min\:%4.1lf°C\c" \
+            --watermark "stat1090 | Rendered: $NOW_STR" &>/dev/null
+        ;;
+
+    sensor|"ambient"|"environment"|"sht30"|"temp_humidity")
+        SENSOR_TEMP=""
+        for candidate in "$DB_DIR/stat1090_temperature-ambient.rrd" "$DB_DIR/stat1090_temperature-sht30.rrd"; do
+            [[ -f "$candidate" ]] && { SENSOR_TEMP="$candidate"; break; }
+        done
+        [[ -z "$SENSOR_TEMP" ]] && SENSOR_TEMP="$EMPTY_RRD"
+
+        SENSOR_HUM=""
+        for candidate in "$DB_DIR/stat1090_humidity-ambient.rrd" "$DB_DIR/stat1090_humidity-sht30.rrd" "$DB_DIR/stat1090_humidity.rrd"; do
+            [[ -f "$candidate" ]] && { SENSOR_HUM="$candidate"; break; }
+        done
+        [[ -z "$SENSOR_HUM" ]] && SENSOR_HUM="$EMPTY_RRD"
+
+        SYS_TEMP_RRD=""
+        DB_BASE=$(dirname "$DB_DIR")
+        if [[ -f "$DB_BASE/stat1090-localhost/stat1090_temperature-cpu_thermal.rrd" ]]; then
+            SYS_TEMP_RRD="$DB_BASE/stat1090-localhost/stat1090_temperature-cpu_thermal.rrd"
+        else
+            for rrd in "$DB_BASE/stat1090-localhost/stat1090_temperature-"*.rrd; do
+                if [[ "$rrd" != *"ambient"* && "$rrd" != *"sht30"* && -f "$rrd" ]]; then
+                    SYS_TEMP_RRD="$rrd"
+                    break
+                fi
+            done
+        fi
+        [[ -z "$SYS_TEMP_RRD" ]] && SYS_TEMP_RRD="$EMPTY_RRD"
+
+        rrdtool graph \
+            "$TMP_OUT" \
+            "${START_OPT[@]}" \
+            "${END_OPT[@]}" \
+            --width "$width" \
+            --height "$height" \
+            "${COLORS[@]}" \
+            --title "Ambient Sensor (SHT30 Temperature & Humidity)" \
+            --vertical-label "°C" \
+            --right-axis 1:0 \
+            --right-axis-label "% RH" \
+            --right-axis-format "%1.0lf%%" \
+            --units-exponent 0 \
+            --lower-limit 0 \
+            --alt-autoscale-max \
+            "TEXTALIGN:center" \
+            "DEF:temp_raw=${SENSOR_TEMP}:value:AVERAGE" \
+            "DEF:hum_raw=${SENSOR_HUM}:value:AVERAGE" \
+            "DEF:sys_raw=${SYS_TEMP_RRD}:value:AVERAGE" \
+            "CDEF:temp=temp_raw,1,*" \
+            "CDEF:hum=hum_raw,1,*" \
+            "CDEF:sys=sys_raw,1,*" \
+            "VDEF:temp_cur=temp,LAST" \
+            "VDEF:temp_avg=temp,AVERAGE" \
+            "VDEF:temp_max=temp,MAXIMUM" \
+            "VDEF:hum_cur=hum,LAST" \
+            "VDEF:hum_avg=hum,AVERAGE" \
+            "VDEF:hum_max=hum,MAXIMUM" \
+            "VDEF:sys_cur=sys,LAST" \
+            "VDEF:sys_avg=sys,AVERAGE" \
+            "AREA:temp#${COLOR_EMERALD}33" \
+            "LINE2:temp#$COLOR_EMERALD:Ambient Temp  " \
+            "GPRINT:temp_cur:Cur\:%4.1lf°C   " \
+            "GPRINT:temp_avg:Avg\:%4.1lf°C   " \
+            "GPRINT:temp_max:Max\:%4.1lf°C\n" \
+            "LINE2:hum#$COLOR_CYAN:Humidity      " \
+            "GPRINT:hum_cur:Cur\:%4.1lf%%  " \
+            "GPRINT:hum_avg:Avg\:%4.1lf%%  " \
+            "GPRINT:hum_max:Max\:%4.1lf%%\n" \
+            "LINE1:sys#$COLOR_SILVER:Sys Temp (ref):dashes" \
+            "GPRINT:sys_cur:Cur\:%4.1lf°C   " \
+            "GPRINT:sys_avg:Avg\:%4.1lf°C\c" \
             --watermark "stat1090 | Rendered: $NOW_STR" &>/dev/null
         ;;
 

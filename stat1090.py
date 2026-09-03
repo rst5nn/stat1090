@@ -60,6 +60,9 @@ def handle_config(root):
                 collectd.register_read(callback=read_memory,
                                        name='stat1090_mem.' + instance_name,
                                        interval=60)
+                collectd.register_read(callback=read_sensor,
+                                       name='stat1090_sensor.' + instance_name,
+                                       interval=60)
             else:
                 collectd.warning('No stat1090 URL defined in /etc/collectd/collectd.conf for ' + instance_name)
 
@@ -828,6 +831,29 @@ def load_traffic_config():
             collectd.warning("stat1090 plugin: error parsing config %s: %s" % (CONFIG_PATH, str(e)))
     return config
 
+def load_sensor_config():
+    config = {
+        "enabled": True,
+        "i2c_bus": 2,
+        "i2c_addr": 0x44
+    }
+    if os.path.exists(CONFIG_PATH):
+        try:
+            parser = configparser.ConfigParser()
+            parser.read(CONFIG_PATH)
+            if parser.has_section("sensor"):
+                sec = parser["sensor"]
+                config["enabled"] = sec.getboolean("enabled", config["enabled"])
+                config["i2c_bus"] = sec.getint("i2c_bus", config["i2c_bus"])
+                addr_val = sec.get("i2c_addr", "0x44")
+                if isinstance(addr_val, str) and addr_val.startswith("0x"):
+                    config["i2c_addr"] = int(addr_val, 16)
+                else:
+                    config["i2c_addr"] = int(addr_val)
+        except Exception as e:
+            collectd.warning("stat1090 plugin: error parsing sensor config %s: %s" % (CONFIG_PATH, str(e)))
+    return config
+
 def read_traffic(data=None):
     now = time.time()
     landings = 0
@@ -984,3 +1010,50 @@ def read_memory(data=None):
     val.dispatch(type_instance='buffers', values=[buffers])
     val.dispatch(type_instance='cached', values=[cached])
     val.dispatch(type_instance='free', values=[free])
+
+
+# =====================================================================
+# stat1090 SHT30 Ambient Temperature & Humidity Sensor Module
+# =====================================================================
+def read_sensor(data=None):
+    """Read SHT30 sensor over I2C and dispatch ambient temperature & humidity."""
+    cfg = load_sensor_config()
+    if not cfg.get("enabled", True):
+        return
+
+    bus_num = cfg.get("i2c_bus", 2)
+    addr = cfg.get("i2c_addr", 0x44)
+
+    try:
+        import smbus2
+    except ImportError:
+        return
+
+    try:
+        with smbus2.SMBus(bus_num) as bus:
+            # SHT30 single shot, high repeatability, clock stretching disabled (0x2C, 0x06)
+            bus.write_i2c_block_data(addr, 0x2C, [0x06])
+            time.sleep(0.05)
+            data = bus.read_i2c_block_data(addr, 0x00, 6)
+
+            temp_raw = data[0] << 8 | data[1]
+            temperature = -45.0 + (175.0 * temp_raw / 65535.0)
+
+            hum_raw = data[3] << 8 | data[4]
+            humidity = 100.0 * hum_raw / 65535.0
+            humidity = max(0.0, min(100.0, humidity))
+
+            val_temp = collectd.Values(
+                host='', plugin='stat1090', plugin_instance='localhost',
+                type='stat1090_temperature', type_instance='ambient', time=0
+            )
+            val_temp.dispatch(values=[temperature])
+
+            val_hum = collectd.Values(
+                host='', plugin='stat1090', plugin_instance='localhost',
+                type='stat1090_humidity', type_instance='ambient', time=0
+            )
+            val_hum.dispatch(values=[humidity])
+    except Exception as e:
+        # Avoid crashing collectd if sensor is temporarily busy or disconnected
+        pass

@@ -105,6 +105,11 @@
                                 <span class="toggle-label">System Temperature</span>
                             </label>
                             <label class="toggle-item">
+                                <input type="checkbox" id="toggle-graph-sensor" checked onchange="toggleGraphVisibility('sensor', this.checked)">
+                                <span class="toggle-custom"></span>
+                                <span class="toggle-label">Ambient Sensor (SHT30)</span>
+                            </label>
+                            <label class="toggle-item">
                                 <input type="checkbox" id="toggle-graph-memory" checked onchange="toggleGraphVisibility('memory', this.checked)">
                                 <span class="toggle-custom"></span>
                                 <span class="toggle-label">Memory Utilization</span>
@@ -450,7 +455,49 @@
                 </div>
             </article>
 
-            <!-- 7. Memory Utilization -->
+            <!-- 7. Ambient Sensor (SHT30) -->
+            <article class="graph-card" id="card-sensor" data-type="sensor" draggable="true">
+                <div class="card-header">
+                    <div class="card-title">
+                        <span class="drag-handle" title="Drag to reorder card">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <circle cx="9" cy="5" r="1.2" fill="currentColor"></circle>
+                                <circle cx="9" cy="12" r="1.2" fill="currentColor"></circle>
+                                <circle cx="9" cy="19" r="1.2" fill="currentColor"></circle>
+                                <circle cx="15" cy="5" r="1.2" fill="currentColor"></circle>
+                                <circle cx="15" cy="12" r="1.2" fill="currentColor"></circle>
+                                <circle cx="15" cy="19" r="1.2" fill="currentColor"></circle>
+                            </svg>
+                        </span>
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="title-icon icon-cyan">
+                            <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"></path>
+                        </svg>
+                        <h2>Ambient Sensor (SHT30)</h2>
+                    </div>
+                    <div class="card-actions">
+                        <button class="btn btn-sm btn-outline" onclick="saveGraphImage('sensor', this)" title="Save Image PNG">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                                <polyline points="7 10 12 15 17 10"></polyline>
+                                <line x1="12" y1="15" x2="12" y2="3"></line>
+                            </svg>
+                            <span>Save</span>
+                        </button>
+                        <button class="btn btn-sm btn-outline" onclick="openModal('sensor')" title="Full view">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"></path>
+                            </svg>
+                            <span>Expand</span>
+                        </button>
+                    </div>
+                </div>
+                <div class="card-body img-container" onclick="openModal('sensor')">
+                    <div class="loader-overlay" id="loader-sensor"><div class="spinner"></div></div>
+                    <img id="img-sensor" src="" alt="Ambient Sensor (SHT30) Graph" class="graph-img">
+                </div>
+            </article>
+
+            <!-- 8. Memory Utilization -->
             <article class="graph-card" id="card-memory" data-type="memory" draggable="true">
                 <div class="card-header">
                     <div class="card-title">
