@@ -13,7 +13,7 @@ let refreshTimer = null;
 let refreshIntervalSeconds = parseInt(localStorage.getItem('stat1090_refresh') || '0', 10);
 let activeTheme = localStorage.getItem('stat1090_theme') || 'dark';
 
-const GRAPH_TYPES = ['signal', 'range', 'aircraft', 'traffic', 'cpu', 'temperature', 'sensor', 'memory'];
+const GRAPH_TYPES = ['signal', 'range', 'aircraft', 'traffic', 'cpu', 'temperature', 'sensor', 'humidity', 'memory'];
 let graphVisibility = JSON.parse(localStorage.getItem('stat1090_graph_visibility') || '{}');
 
 GRAPH_TYPES.forEach(type => {
@@ -494,7 +494,8 @@ function openModal(graphType) {
         'traffic': 'Landings & Departures (Hourly)',
         'cpu': 'Decoder CPU Usage',
         'temperature': 'System Temperature',
-        'sensor': 'Ambient Temperature & Humidity',
+        'sensor': 'Ambient Temperature',
+        'humidity': 'Ambient Humidity',
         'memory': 'Memory Utilization'
     };
 

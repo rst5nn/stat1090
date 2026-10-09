@@ -73,7 +73,8 @@ All graphs follow a high-contrast dark/bright design system with mirrored Y-axes
 | `traffic` | `stat1090_ops-landings.rrd`, `stat1090_ops-departures.rrd` | Cumulative hourly flight counter (sawtooth area chart resetting on the hour). Landings (`#34d399`), Departures (`#38bdf8`), Max/Hour peak stats. |
 | `temperature` | `stat1090-localhost/stat1090_temperature-cpu_thermal.rrd` | System CPU/GPU thermal zone temperatures in °C. Symmetrical left and right Y-axes (`°C`), Avg/Max/Min GPRINT stats. |
 | `memory` | `stat1090_memory-used.rrd`, `stat1090_memory-buffers.rrd`, `stat1090_memory-cached.rrd`, `stat1090_memory-free.rrd` | Memory utilization stacked area chart (`Used`, `Buffers`, `Cache`, `Free`) in Bytes. htop-style calculation. |
-| `sensor` | `stat1090_temperature-ambient.rrd`, `stat1090_humidity-ambient.rrd` | Ambient temperature (°C, green line and light green area fill underneath, reflecting System Temperature styling) and relative humidity (0 to 100% RH, `#38bdf8`). |
+| `sensor` | `stat1090_temperature-ambient.rrd` | Ambient temperature (°C, green line `#34d399` and light green area fill underneath, reflecting System Temperature styling with relative min/max autoscale). |
+| `humidity` | `stat1090_humidity-ambient.rrd` | Ambient relative humidity (0 to 100% RH fixed scale, cyan line `#38bdf8` and light cyan area fill underneath). |
 
 ---
 
@@ -97,7 +98,7 @@ All graphs follow a high-contrast dark/bright design system with mirrored Y-axes
 
 | Param | Required | Default | Description |
 |-------|----------|---------|-------------|
-| `type` | yes | `aircraft` | Graph type: `range`, `signal`, `aircraft`, `traffic`, `temperature` |
+| `type` | yes | `aircraft` | Graph type: `range`, `signal`, `aircraft`, `traffic`, `cpu`, `temperature`, `sensor`, `humidity`, `memory` |
 | `from` | no | `24h` | Start time: relative (`24h`, `7d`), ISO datetime (`2026-07-22T08:00`), or Unix epoch |
 | `till` | no | `now` | End time: same formats as `from` |
 | `host` | no | `localhost` | collectd hostname |

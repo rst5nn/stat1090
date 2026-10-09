@@ -107,7 +107,12 @@
                             <label class="toggle-item">
                                 <input type="checkbox" id="toggle-graph-sensor" checked onchange="toggleGraphVisibility('sensor', this.checked)">
                                 <span class="toggle-custom"></span>
-                                <span class="toggle-label">Ambient Temperature & Humidity</span>
+                                <span class="toggle-label">Ambient Temperature</span>
+                            </label>
+                            <label class="toggle-item">
+                                <input type="checkbox" id="toggle-graph-humidity" checked onchange="toggleGraphVisibility('humidity', this.checked)">
+                                <span class="toggle-custom"></span>
+                                <span class="toggle-label">Ambient Humidity</span>
                             </label>
                             <label class="toggle-item">
                                 <input type="checkbox" id="toggle-graph-memory" checked onchange="toggleGraphVisibility('memory', this.checked)">
@@ -455,7 +460,7 @@
                 </div>
             </article>
 
-            <!-- 7. Ambient Sensor (SHT30) -->
+            <!-- 7. Ambient Temperature -->
             <article class="graph-card" id="card-sensor" data-type="sensor" draggable="true">
                 <div class="card-header">
                     <div class="card-title">
@@ -469,10 +474,10 @@
                                 <circle cx="15" cy="19" r="1.2" fill="currentColor"></circle>
                             </svg>
                         </span>
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="title-icon icon-cyan">
-                            <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"></path>
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="title-icon icon-emerald">
+                            <path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"></path>
                         </svg>
-                        <h2>Ambient Temperature & Humidity</h2>
+                        <h2>Ambient Temperature</h2>
                     </div>
                     <div class="card-actions">
                         <button class="btn btn-sm btn-outline" onclick="saveGraphImage('sensor', this)" title="Save Image PNG">
@@ -493,11 +498,53 @@
                 </div>
                 <div class="card-body img-container" onclick="openModal('sensor')">
                     <div class="loader-overlay" id="loader-sensor"><div class="spinner"></div></div>
-                    <img id="img-sensor" src="" alt="Ambient Temperature & Humidity Graph" class="graph-img">
+                    <img id="img-sensor" src="" alt="Ambient Temperature Graph" class="graph-img">
                 </div>
             </article>
 
-            <!-- 8. Memory Utilization -->
+            <!-- 8. Ambient Humidity -->
+            <article class="graph-card" id="card-humidity" data-type="humidity" draggable="true">
+                <div class="card-header">
+                    <div class="card-title">
+                        <span class="drag-handle" title="Drag to reorder card">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <circle cx="9" cy="5" r="1.2" fill="currentColor"></circle>
+                                <circle cx="9" cy="12" r="1.2" fill="currentColor"></circle>
+                                <circle cx="9" cy="19" r="1.2" fill="currentColor"></circle>
+                                <circle cx="15" cy="5" r="1.2" fill="currentColor"></circle>
+                                <circle cx="15" cy="12" r="1.2" fill="currentColor"></circle>
+                                <circle cx="15" cy="19" r="1.2" fill="currentColor"></circle>
+                            </svg>
+                        </span>
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="title-icon icon-cyan">
+                            <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"></path>
+                        </svg>
+                        <h2>Ambient Humidity</h2>
+                    </div>
+                    <div class="card-actions">
+                        <button class="btn btn-sm btn-outline" onclick="saveGraphImage('humidity', this)" title="Save Image PNG">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                                <polyline points="7 10 12 15 17 10"></polyline>
+                                <line x1="12" y1="15" x2="12" y2="3"></line>
+                            </svg>
+                            <span>Save</span>
+                        </button>
+                        <button class="btn btn-sm btn-outline" onclick="openModal('humidity')" title="Full view">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"></path>
+                            </svg>
+                            <span>Expand</span>
+                        </button>
+                    </div>
+                </div>
+                <div class="card-body img-container" onclick="openModal('humidity')">
+                    <div class="loader-overlay" id="loader-humidity"><div class="spinner"></div></div>
+                    <img id="img-humidity" src="" alt="Ambient Humidity Graph" class="graph-img">
+                </div>
+            </article>
+
+            <!-- 9. Memory Utilization -->
             <article class="graph-card" id="card-memory" data-type="memory" draggable="true">
                 <div class="card-header">
                     <div class="card-title">

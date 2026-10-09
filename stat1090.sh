@@ -463,13 +463,43 @@ case "$TYPE" in
             --watermark "stat1090 | Rendered: $NOW_STR" &>/dev/null
         ;;
 
-    sensor|"ambient"|"environment"|"sht30"|"temp_humidity")
+    sensor|"ambient"|"ambient_temp"|"sensor_temp")
         SENSOR_TEMP=""
         for candidate in "$DB_DIR/stat1090_temperature-ambient.rrd" "$DB_DIR/stat1090_temperature-sht30.rrd"; do
             [[ -f "$candidate" ]] && { SENSOR_TEMP="$candidate"; break; }
         done
         [[ -z "$SENSOR_TEMP" ]] && SENSOR_TEMP="$EMPTY_RRD"
 
+        rrdtool graph \
+            "$TMP_OUT" \
+            "${START_OPT[@]}" \
+            "${END_OPT[@]}" \
+            --width "$width" \
+            --height "$height" \
+            "${COLORS[@]}" \
+            --title "Ambient Temperature" \
+            --vertical-label "°C" \
+            --right-axis 1:0 \
+            --right-axis-label "°C" \
+            --right-axis-format "%1.0lf" \
+            --units-exponent 0 \
+            "TEXTALIGN:center" \
+            "DEF:temp_raw=${SENSOR_TEMP}:value:AVERAGE" \
+            "CDEF:temp=temp_raw,1,*" \
+            "VDEF:temp_cur=temp,LAST" \
+            "VDEF:temp_avg=temp,AVERAGE" \
+            "VDEF:temp_max=temp,MAXIMUM" \
+            "VDEF:temp_min=temp,MINIMUM" \
+            "AREA:temp#${COLOR_EMERALD}44" \
+            "LINE2:temp#$COLOR_EMERALD:Temperature  " \
+            "GPRINT:temp_cur:Cur\:%4.1lf°C   " \
+            "GPRINT:temp_avg:Avg\:%4.1lf°C   " \
+            "GPRINT:temp_max:Max\:%4.1lf°C   " \
+            "GPRINT:temp_min:Min\:%4.1lf°C\c" \
+            --watermark "stat1090 | Rendered: $NOW_STR" &>/dev/null
+        ;;
+
+    humidity|"ambient_humidity"|"sensor_humidity"|"hum")
         SENSOR_HUM=""
         for candidate in "$DB_DIR/stat1090_humidity-ambient.rrd" "$DB_DIR/stat1090_humidity-sht30.rrd" "$DB_DIR/stat1090_humidity.rrd"; do
             [[ -f "$candidate" ]] && { SENSOR_HUM="$candidate"; break; }
@@ -483,8 +513,8 @@ case "$TYPE" in
             --width "$width" \
             --height "$height" \
             "${COLORS[@]}" \
-            --title "Ambient Temperature & Humidity" \
-            --vertical-label "°C" \
+            --title "Ambient Humidity" \
+            --vertical-label "% RH" \
             --right-axis 1:0 \
             --right-axis-label "% RH" \
             --right-axis-format "%1.0lf%%" \
@@ -493,24 +523,13 @@ case "$TYPE" in
             --upper-limit 100 \
             --rigid \
             "TEXTALIGN:center" \
-            "DEF:temp_raw=${SENSOR_TEMP}:value:AVERAGE" \
             "DEF:hum_raw=${SENSOR_HUM}:value:AVERAGE" \
-            "CDEF:temp=temp_raw,1,*" \
             "CDEF:hum=hum_raw,1,*" \
-            "VDEF:temp_cur=temp,LAST" \
-            "VDEF:temp_avg=temp,AVERAGE" \
-            "VDEF:temp_max=temp,MAXIMUM" \
-            "VDEF:temp_min=temp,MINIMUM" \
             "VDEF:hum_cur=hum,LAST" \
             "VDEF:hum_avg=hum,AVERAGE" \
             "VDEF:hum_max=hum,MAXIMUM" \
             "VDEF:hum_min=hum,MINIMUM" \
-            "AREA:temp#${COLOR_EMERALD}44" \
-            "LINE2:temp#$COLOR_EMERALD:Temperature  " \
-            "GPRINT:temp_cur:Cur\:%4.1lf°C   " \
-            "GPRINT:temp_avg:Avg\:%4.1lf°C   " \
-            "GPRINT:temp_max:Max\:%4.1lf°C   " \
-            "GPRINT:temp_min:Min\:%4.1lf°C\n" \
+            "AREA:hum#${COLOR_CYAN}44" \
             "LINE2:hum#$COLOR_CYAN:Humidity     " \
             "GPRINT:hum_cur:Cur\:%4.1lf%%  " \
             "GPRINT:hum_avg:Avg\:%4.1lf%%  " \
