@@ -16,6 +16,10 @@
 
     --accent-emerald: #10b981;
     --accent-emerald-hover: #059669;
+    --accent-glow: rgba(16, 185, 129, 0.25);
+    --accent-tint: rgba(16, 185, 129, 0.15);
+    --cyan-tint: rgba(56, 189, 248, 0.15);
+    --cyan-border: rgba(56, 189, 248, 0.3);
     --accent-teal: #0d9488;
     --accent-cyan: #38bdf8;
     --accent-blue: #6366f1;
@@ -43,7 +47,7 @@
 [data-theme="light"] {
     --bg-body: #f8fafc;
     --bg-card: #ffffff;
-    --bg-card-hover: #ffffff;
+    --bg-card-hover: #f1f5f9;
     --bg-control: #f1f5f9;
     --bg-control-active: #0d9488;
     --bg-input: #ffffff;
@@ -56,6 +60,10 @@
 
     --accent-emerald: #0d9488;
     --accent-emerald-hover: #0f766e;
+    --accent-glow: rgba(13, 148, 136, 0.2);
+    --accent-tint: rgba(13, 148, 136, 0.12);
+    --cyan-tint: rgba(2, 132, 199, 0.12);
+    --cyan-border: rgba(2, 132, 199, 0.25);
     --accent-teal: #0d9488;
     --accent-cyan: #0284c7;
     --accent-blue: #4f46e5;
@@ -180,6 +188,14 @@ body {
     background: var(--bg-card-hover);
 }
 
+.btn:focus-visible,
+.btn-segmented-item:focus-visible,
+.btn-text:focus-visible,
+.modal-close:focus-visible {
+    outline: 2px solid var(--accent-emerald);
+    outline-offset: 2px;
+}
+
 .btn-primary {
     background: var(--accent-emerald);
     border-color: var(--accent-emerald);
@@ -289,7 +305,7 @@ body {
     background: var(--bg-badge);
     padding: 0.25rem 0.55rem;
     border-radius: var(--radius-sm);
-    font-family: 'JetBrains Mono', monospace;
+    font-family: 'JetBrains Mono', 'Fira Code', 'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     font-size: 0.75rem;
     color: var(--text-muted);
     border: 1px solid var(--border-color);
@@ -379,13 +395,25 @@ body {
 
 .datetime-input:focus {
     border-color: var(--accent-emerald);
-    box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.2);
+    box-shadow: 0 0 0 2px var(--accent-glow);
 }
 
 .action-buttons {
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: 0.4rem;
+}
+
+.range-error {
+    margin-top: 0.6rem;
+    padding: 0.45rem 0.75rem;
+    border-radius: var(--radius-sm);
+    font-size: 0.8rem;
+    font-weight: 500;
+    color: var(--accent-rose);
+    background: rgba(244, 63, 94, 0.12);
+    border: 1px solid rgba(244, 63, 94, 0.3);
 }
 
 .action-buttons .btn {
@@ -442,9 +470,9 @@ body {
 }
 
 .badge-custom {
-    background: rgba(56, 189, 248, 0.15);
+    background: var(--cyan-tint);
     color: var(--accent-cyan);
-    border: 1px solid rgba(56, 189, 248, 0.3);
+    border: 1px solid var(--cyan-border);
 }
 
 .badge-subtle {
@@ -577,10 +605,35 @@ body {
     pointer-events: auto;
 }
 
+.error-overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.6rem;
+    padding: 1.5rem;
+    min-height: 160px;
+    background: var(--bg-input);
+    color: var(--text-muted);
+    font-size: 0.85rem;
+    line-height: 1.4;
+    z-index: 5;
+}
+
+.error-overlay[hidden] {
+    display: none;
+}
+
+.img-container:has(.error-overlay:not([hidden])) {
+    min-height: 160px;
+}
+
 .spinner {
     width: 28px;
     height: 28px;
-    border: 3px solid rgba(16, 185, 129, 0.2);
+    border: 3px solid var(--accent-tint);
     border-top-color: var(--accent-emerald);
     border-radius: 50%;
     animation: spin 0.8s linear infinite;
@@ -655,6 +708,8 @@ body {
 }
 
 .modal-body {
+    position: relative;
+    min-height: 220px;
     padding: 1rem;
     display: flex;
     align-items: center;
@@ -676,16 +731,12 @@ body {
         gap: 0.6rem;
     }
 
-    .app-header {
-        padding: 0.6rem 0.85rem;
+    .brand-section {
+        gap: 0.55rem;
     }
 
-    .header-brand {
-        gap: 0.4rem;
-    }
-
-    .header-brand h1 {
-        font-size: 1.05rem;
+    .brand-text h1 {
+        font-size: 1.1rem;
     }
 
     .header-controls {
@@ -808,18 +859,18 @@ body {
     opacity: 0.45;
     transform: scale(0.985);
     border-color: var(--accent-emerald);
-    box-shadow: 0 16px 36px rgba(16, 185, 129, 0.25);
+    box-shadow: 0 16px 36px var(--accent-glow);
     cursor: grabbing;
 }
 
 .graph-card.drag-over-above {
     border-top: 2px solid var(--accent-emerald) !important;
-    box-shadow: 0 -6px 16px rgba(16, 185, 129, 0.25);
+    box-shadow: 0 -6px 16px var(--accent-glow);
 }
 
 .graph-card.drag-over-below {
     border-bottom: 2px solid var(--accent-emerald) !important;
-    box-shadow: 0 6px 16px rgba(16, 185, 129, 0.25);
+    box-shadow: 0 6px 16px var(--accent-glow);
 }
 
 .graph-card.hidden {
@@ -877,6 +928,17 @@ body {
     font-weight: 700;
     letter-spacing: -0.01em;
     color: var(--text-main);
+}
+
+.dropdown-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.dropdown-sep {
+    color: var(--text-dim);
+    font-size: 0.75rem;
 }
 
 .btn-text {
@@ -945,6 +1007,11 @@ body {
     background-color: var(--text-muted);
     border-radius: 50%;
     transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.2s ease;
+}
+
+.toggle-item input[type="checkbox"]:focus-visible + .toggle-custom {
+    outline: 2px solid var(--accent-emerald);
+    outline-offset: 2px;
 }
 
 .toggle-item input[type="checkbox"]:checked + .toggle-custom {

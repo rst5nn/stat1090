@@ -1,6 +1,11 @@
 #!/bin/bash
 set -e
 
+if [[ "$EUID" -ne 0 ]]; then
+    echo "Please run as root (e.g. sudo ./install.sh)." >&2
+    exit 1
+fi
+
 IPATH="/usr/share/stat1090"
 REPO="$(cd "$(dirname "$0")" && pwd)"
 
@@ -9,12 +14,25 @@ echo " Installing stat1090 - Standalone ADS-B Analytics"
 echo "---------------------------------------------------"
 
 # 1. Dependencies
-for pkg in rrdtool collectd-core python3 python3-smbus2; do
+APT_UPDATED=false
+for pkg in rrdtool collectd-core python3; do
     if ! dpkg -s "$pkg" &>/dev/null; then
+        if [[ "$APT_UPDATED" == "false" ]]; then
+            apt-get update
+            APT_UPDATED=true
+        fi
         echo "Installing $pkg..."
         apt-get install -y "$pkg"
     fi
 done
+if ! dpkg -s python3-smbus2 &>/dev/null; then
+    if [[ "$APT_UPDATED" == "false" ]]; then
+        apt-get update || true
+        APT_UPDATED=true
+    fi
+    echo "Installing optional python3-smbus2 (for SHT30 I2C sensor)..."
+    apt-get install -y python3-smbus2 || echo "Warning: python3-smbus2 unavailable; SHT30 sensor collection disabled unless smbus2 is installed."
+fi
 
 # 2. Stop graphs1090 service if present
 systemctl stop graphs1090 2>/dev/null || true
@@ -59,12 +77,18 @@ cp "$REPO"/collectd-stat1090.conf /etc/collectd/collectd.conf
 
 # 6. Data symlink to active decoder
 mkdir -p "$IPATH/data-symlink"
+SYMLINK_SET=false
 for candidate in /run/readsb /run/dump1090-fa /run/dump1090; do
     if [[ -d "$candidate" ]]; then
         ln -snf "$candidate" "$IPATH/data-symlink/data"
+        SYMLINK_SET=true
         break
     fi
 done
+if [[ "$SYMLINK_SET" == "false" ]]; then
+    echo "Warning: No active decoder directory (/run/readsb, /run/dump1090-fa, /run/dump1090) found."
+    echo "Once your decoder is running, create: ln -snf /run/readsb $IPATH/data-symlink/data"
+fi
 
 # 7. Malarky drop-in (RAM persistence)
 mkdir -p /etc/systemd/system/collectd.service.d
@@ -94,7 +118,7 @@ EOF
 if [[ -d /etc/lighttpd/conf-available ]]; then
     cp "$REPO"/88-stat1090.conf /etc/lighttpd/conf-available/88-stat1090.conf
     if command -v lighty-enable-mod &>/dev/null; then
-        lighty-enable-mod stat1090 proxy || true
+        lighty-enable-mod stat1090 proxy alias setenv || true
         systemctl reload lighttpd &>/dev/null || true
     fi
 fi

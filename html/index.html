@@ -29,13 +29,13 @@
             </div>
             
             <div class="header-controls">
-                <div class="status-indicator">
+                <div class="status-indicator" aria-live="polite">
                     <span class="pulse-dot"></span>
                     <span id="status-text">Connected</span>
                     <span id="last-updated" class="timestamp-badge">Updated: --:--:--</span>
                 </div>
 
-                <button id="theme-toggle-btn" class="btn btn-secondary btn-icon btn-sm" onclick="toggleTheme()" title="Switch theme">
+                <button id="theme-toggle-btn" class="btn btn-secondary btn-icon btn-sm" onclick="toggleTheme()" title="Switch theme" aria-label="Toggle color theme">
                     <svg id="theme-icon-sun" class="theme-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                         <circle cx="12" cy="12" r="5"></circle>
                         <line x1="12" y1="1" x2="12" y2="3"></line>
@@ -54,7 +54,7 @@
 
                 <!-- Graph Visibility Settings Dropdown -->
                 <div class="dropdown-wrapper">
-                    <button id="graph-settings-btn" class="btn btn-secondary btn-sm" onclick="toggleGraphSettingsMenu(event)" title="Toggle graph blocks">
+                    <button id="graph-settings-btn" class="btn btn-secondary btn-sm" onclick="toggleGraphSettingsMenu(event)" title="Toggle graph blocks" aria-haspopup="true" aria-expanded="false" aria-controls="graph-settings-dropdown">
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <line x1="4" y1="21" x2="4" y2="14"></line>
                             <line x1="4" y1="10" x2="4" y2="3"></line>
@@ -68,10 +68,14 @@
                         </svg>
                         <span>Graphs</span>
                     </button>
-                    <div id="graph-settings-dropdown" class="dropdown-menu glass-popover">
+                    <div id="graph-settings-dropdown" class="dropdown-menu glass-popover" role="region" aria-label="Display Graphs">
                         <div class="dropdown-header">
                             <span>Display Graphs</span>
-                            <button type="button" class="btn-text" onclick="toggleAllGraphs(true)">Select All</button>
+                            <div class="dropdown-actions">
+                                <button type="button" class="btn-text" onclick="toggleAllGraphs(true)">Select All</button>
+                                <span class="dropdown-sep" aria-hidden="true">/</span>
+                                <button type="button" class="btn-text" onclick="toggleAllGraphs(false)">None</button>
+                            </div>
                         </div>
                         <div class="dropdown-body">
                             <label class="toggle-item">
@@ -88,6 +92,16 @@
                                 <input type="checkbox" id="toggle-graph-aircraft" checked onchange="toggleGraphVisibility('aircraft', this.checked)">
                                 <span class="toggle-custom"></span>
                                 <span class="toggle-label">Aircrafts Tracked</span>
+                            </label>
+                            <label class="toggle-item">
+                                <input type="checkbox" id="toggle-graph-messages" checked onchange="toggleGraphVisibility('messages', this.checked)">
+                                <span class="toggle-custom"></span>
+                                <span class="toggle-label">Message Rate</span>
+                            </label>
+                            <label class="toggle-item">
+                                <input type="checkbox" id="toggle-graph-tracks" checked onchange="toggleGraphVisibility('tracks', this.checked)">
+                                <span class="toggle-custom"></span>
+                                <span class="toggle-label">Tracks Seen</span>
                             </label>
                             <label class="toggle-item">
                                 <input type="checkbox" id="toggle-graph-traffic" checked onchange="toggleGraphVisibility('traffic', this.checked)">
@@ -132,10 +146,10 @@
                 <div class="control-group">
                     <span class="control-label">Preset:</span>
                     <div class="btn-segmented" role="group" aria-label="Time Presets">
-                        <button type="button" class="btn btn-segmented-item btn-preset active" data-range="2h" onclick="selectPreset('2h')">2h</button>
-                        <button type="button" class="btn btn-segmented-item btn-preset" data-range="8h" onclick="selectPreset('8h')">8h</button>
-                        <button type="button" class="btn btn-segmented-item btn-preset" data-range="24h" onclick="selectPreset('24h')">24h</button>
-                        <button type="button" class="btn btn-segmented-item btn-preset" data-range="7d" onclick="selectPreset('7d')">7d</button>
+                        <button type="button" class="btn btn-segmented-item btn-preset active" data-range="2h" aria-pressed="true" onclick="selectPreset('2h')">2h</button>
+                        <button type="button" class="btn btn-segmented-item btn-preset" data-range="8h" aria-pressed="false" onclick="selectPreset('8h')">8h</button>
+                        <button type="button" class="btn btn-segmented-item btn-preset" data-range="24h" aria-pressed="false" onclick="selectPreset('24h')">24h</button>
+                        <button type="button" class="btn btn-segmented-item btn-preset" data-range="7d" aria-pressed="false" onclick="selectPreset('7d')">7d</button>
                     </div>
                 </div>
 
@@ -162,11 +176,11 @@
                 <div class="control-group refresh-group">
                     <span class="control-label">Refresh:</span>
                     <div class="btn-segmented" role="group" aria-label="Refresh Intervals">
-                        <button type="button" class="btn btn-segmented-item btn-refresh active" data-interval="0" onclick="setRefreshInterval(0)">Off</button>
-                        <button type="button" class="btn btn-segmented-item btn-refresh" data-interval="60" onclick="setRefreshInterval(60)">1m</button>
-                        <button type="button" class="btn btn-segmented-item btn-refresh" data-interval="300" onclick="setRefreshInterval(300)">5m</button>
+                        <button type="button" class="btn btn-segmented-item btn-refresh active" data-interval="0" aria-pressed="true" onclick="setRefreshInterval(0)">Off</button>
+                        <button type="button" class="btn btn-segmented-item btn-refresh" data-interval="60" aria-pressed="false" onclick="setRefreshInterval(60)">1m</button>
+                        <button type="button" class="btn btn-segmented-item btn-refresh" data-interval="300" aria-pressed="false" onclick="setRefreshInterval(300)">5m</button>
                     </div>
-                    <button type="button" class="btn btn-secondary btn-icon btn-sm" onclick="refreshGraphs()" title="Refresh Graphs Now">
+                    <button type="button" class="btn btn-secondary btn-icon btn-sm" onclick="refreshGraphs()" title="Refresh Graphs Now" aria-label="Refresh graphs now">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M23 4v6h-6"></path>
                             <path d="M1 20v-6h6"></path>
@@ -175,6 +189,7 @@
                     </button>
                 </div>
             </form>
+            <div id="range-error" class="range-error" role="alert" hidden></div>
         </section>
 
         <!-- Active Window Status Sub-Bar -->
@@ -190,7 +205,7 @@
             </div>
         </div>
 
-        <!-- Main Graphs Grid (7 Dedicated Core Graphs) -->
+        <!-- Main Graphs Grid (11 Core Graphs) -->
         <main class="graphs-grid" id="graphs-grid">
             <!-- 1. Signal Level Graph -->
             <article class="graph-card" id="card-signal" data-type="signal" draggable="true">
@@ -234,7 +249,11 @@
                 </div>
                 <div class="card-body img-container" onclick="openModal('signal')">
                     <div class="loader-overlay" id="loader-signal"><div class="spinner"></div></div>
-                    <img id="img-signal" src="" alt="Signal Level Graph" class="graph-img">
+                    <div class="error-overlay" id="error-signal" hidden>
+                        <span>Failed to load graph</span>
+                        <button type="button" class="btn btn-sm btn-outline" onclick="event.stopPropagation(); retryGraph('signal')">Retry</button>
+                    </div>
+                    <img id="img-signal" alt="Signal Level Graph" class="graph-img">
                 </div>
             </article>
 
@@ -278,7 +297,11 @@
                 </div>
                 <div class="card-body img-container" onclick="openModal('range')">
                     <div class="loader-overlay" id="loader-range"><div class="spinner"></div></div>
-                    <img id="img-range" src="" alt="Range Graph" class="graph-img">
+                    <div class="error-overlay" id="error-range" hidden>
+                        <span>Failed to load graph</span>
+                        <button type="button" class="btn btn-sm btn-outline" onclick="event.stopPropagation(); retryGraph('range')">Retry</button>
+                    </div>
+                    <img id="img-range" alt="Range Graph" class="graph-img">
                 </div>
             </article>
 
@@ -320,7 +343,105 @@
                 </div>
                 <div class="card-body img-container" onclick="openModal('aircraft')">
                     <div class="loader-overlay" id="loader-aircraft"><div class="spinner"></div></div>
-                    <img id="img-aircraft" src="" alt="Aircraft Graph" class="graph-img">
+                    <div class="error-overlay" id="error-aircraft" hidden>
+                        <span>Failed to load graph</span>
+                        <button type="button" class="btn btn-sm btn-outline" onclick="event.stopPropagation(); retryGraph('aircraft')">Retry</button>
+                    </div>
+                    <img id="img-aircraft" alt="Aircraft Graph" class="graph-img">
+                </div>
+            </article>
+
+            <!-- 4. Message Rate Graph -->
+            <article class="graph-card" id="card-messages" data-type="messages" draggable="true">
+                <div class="card-header">
+                    <div class="card-title">
+                        <span class="drag-handle" title="Drag to reorder card">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <circle cx="9" cy="5" r="1.2" fill="currentColor"></circle>
+                                <circle cx="9" cy="12" r="1.2" fill="currentColor"></circle>
+                                <circle cx="9" cy="19" r="1.2" fill="currentColor"></circle>
+                                <circle cx="15" cy="5" r="1.2" fill="currentColor"></circle>
+                                <circle cx="15" cy="12" r="1.2" fill="currentColor"></circle>
+                                <circle cx="15" cy="19" r="1.2" fill="currentColor"></circle>
+                            </svg>
+                        </span>
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="title-icon icon-amber">
+                            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+                        </svg>
+                        <h2>Message Rate</h2>
+                    </div>
+                    <div class="card-actions">
+                        <button class="btn btn-sm btn-outline" onclick="saveGraphImage('messages', this)" title="Save Image PNG">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                                <polyline points="7 10 12 15 17 10"></polyline>
+                                <line x1="12" y1="15" x2="12" y2="3"></line>
+                            </svg>
+                            <span>Save</span>
+                        </button>
+                        <button class="btn btn-sm btn-outline" onclick="openModal('messages')" title="Full view">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"></path>
+                            </svg>
+                            <span>Expand</span>
+                        </button>
+                    </div>
+                </div>
+                <div class="card-body img-container" onclick="openModal('messages')">
+                    <div class="loader-overlay" id="loader-messages"><div class="spinner"></div></div>
+                    <div class="error-overlay" id="error-messages" hidden>
+                        <span>Failed to load graph</span>
+                        <button type="button" class="btn btn-sm btn-outline" onclick="event.stopPropagation(); retryGraph('messages')">Retry</button>
+                    </div>
+                    <img id="img-messages" alt="Message Rate Graph" class="graph-img">
+                </div>
+            </article>
+
+            <!-- 5. Tracks Seen Graph -->
+            <article class="graph-card" id="card-tracks" data-type="tracks" draggable="true">
+                <div class="card-header">
+                    <div class="card-title">
+                        <span class="drag-handle" title="Drag to reorder card">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <circle cx="9" cy="5" r="1.2" fill="currentColor"></circle>
+                                <circle cx="9" cy="12" r="1.2" fill="currentColor"></circle>
+                                <circle cx="9" cy="19" r="1.2" fill="currentColor"></circle>
+                                <circle cx="15" cy="5" r="1.2" fill="currentColor"></circle>
+                                <circle cx="15" cy="12" r="1.2" fill="currentColor"></circle>
+                                <circle cx="15" cy="19" r="1.2" fill="currentColor"></circle>
+                            </svg>
+                        </span>
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="title-icon icon-purple">
+                            <circle cx="6" cy="19" r="3"></circle>
+                            <path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"></path>
+                            <circle cx="18" cy="5" r="3"></circle>
+                        </svg>
+                        <h2>Tracks Seen</h2>
+                    </div>
+                    <div class="card-actions">
+                        <button class="btn btn-sm btn-outline" onclick="saveGraphImage('tracks', this)" title="Save Image PNG">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                                <polyline points="7 10 12 15 17 10"></polyline>
+                                <line x1="12" y1="15" x2="12" y2="3"></line>
+                            </svg>
+                            <span>Save</span>
+                        </button>
+                        <button class="btn btn-sm btn-outline" onclick="openModal('tracks')" title="Full view">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"></path>
+                            </svg>
+                            <span>Expand</span>
+                        </button>
+                    </div>
+                </div>
+                <div class="card-body img-container" onclick="openModal('tracks')">
+                    <div class="loader-overlay" id="loader-tracks"><div class="spinner"></div></div>
+                    <div class="error-overlay" id="error-tracks" hidden>
+                        <span>Failed to load graph</span>
+                        <button type="button" class="btn btn-sm btn-outline" onclick="event.stopPropagation(); retryGraph('tracks')">Retry</button>
+                    </div>
+                    <img id="img-tracks" alt="Tracks Seen Graph" class="graph-img">
                 </div>
             </article>
 
@@ -363,7 +484,11 @@
                 </div>
                 <div class="card-body img-container" onclick="openModal('traffic')">
                     <div class="loader-overlay" id="loader-traffic"><div class="spinner"></div></div>
-                    <img id="img-traffic" src="" alt="Traffic Graph (Landings & Departures)" class="graph-img">
+                    <div class="error-overlay" id="error-traffic" hidden>
+                        <span>Failed to load graph</span>
+                        <button type="button" class="btn btn-sm btn-outline" onclick="event.stopPropagation(); retryGraph('traffic')">Retry</button>
+                    </div>
+                    <img id="img-traffic" alt="Traffic Graph (Landings & Departures)" class="graph-img">
                 </div>
             </article>
 
@@ -414,7 +539,11 @@
                 </div>
                 <div class="card-body img-container" onclick="openModal('cpu')">
                     <div class="loader-overlay" id="loader-cpu"><div class="spinner"></div></div>
-                    <img id="img-cpu" src="" alt="Decoder CPU Usage Graph" class="graph-img">
+                    <div class="error-overlay" id="error-cpu" hidden>
+                        <span>Failed to load graph</span>
+                        <button type="button" class="btn btn-sm btn-outline" onclick="event.stopPropagation(); retryGraph('cpu')">Retry</button>
+                    </div>
+                    <img id="img-cpu" alt="Decoder CPU Usage Graph" class="graph-img">
                 </div>
             </article>
 
@@ -456,7 +585,11 @@
                 </div>
                 <div class="card-body img-container" onclick="openModal('temperature')">
                     <div class="loader-overlay" id="loader-temperature"><div class="spinner"></div></div>
-                    <img id="img-temperature" src="" alt="System Temperature Graph" class="graph-img">
+                    <div class="error-overlay" id="error-temperature" hidden>
+                        <span>Failed to load graph</span>
+                        <button type="button" class="btn btn-sm btn-outline" onclick="event.stopPropagation(); retryGraph('temperature')">Retry</button>
+                    </div>
+                    <img id="img-temperature" alt="System Temperature Graph" class="graph-img">
                 </div>
             </article>
 
@@ -498,7 +631,11 @@
                 </div>
                 <div class="card-body img-container" onclick="openModal('sensor')">
                     <div class="loader-overlay" id="loader-sensor"><div class="spinner"></div></div>
-                    <img id="img-sensor" src="" alt="Ambient Temperature Graph" class="graph-img">
+                    <div class="error-overlay" id="error-sensor" hidden>
+                        <span>Failed to load graph</span>
+                        <button type="button" class="btn btn-sm btn-outline" onclick="event.stopPropagation(); retryGraph('sensor')">Retry</button>
+                    </div>
+                    <img id="img-sensor" alt="Ambient Temperature Graph" class="graph-img">
                 </div>
             </article>
 
@@ -540,7 +677,11 @@
                 </div>
                 <div class="card-body img-container" onclick="openModal('humidity')">
                     <div class="loader-overlay" id="loader-humidity"><div class="spinner"></div></div>
-                    <img id="img-humidity" src="" alt="Ambient Humidity Graph" class="graph-img">
+                    <div class="error-overlay" id="error-humidity" hidden>
+                        <span>Failed to load graph</span>
+                        <button type="button" class="btn btn-sm btn-outline" onclick="event.stopPropagation(); retryGraph('humidity')">Retry</button>
+                    </div>
+                    <img id="img-humidity" alt="Ambient Humidity Graph" class="graph-img">
                 </div>
             </article>
 
@@ -585,21 +726,29 @@
                 </div>
                 <div class="card-body img-container" onclick="openModal('memory')">
                     <div class="loader-overlay" id="loader-memory"><div class="spinner"></div></div>
-                    <img id="img-memory" src="" alt="Memory Utilization Graph" class="graph-img">
+                    <div class="error-overlay" id="error-memory" hidden>
+                        <span>Failed to load graph</span>
+                        <button type="button" class="btn btn-sm btn-outline" onclick="event.stopPropagation(); retryGraph('memory')">Retry</button>
+                    </div>
+                    <img id="img-memory" alt="Memory Utilization Graph" class="graph-img">
                 </div>
             </article>
         </main>
     </div>
 
     <!-- Modal Lightbox for Zoomed Graph -->
-    <div id="graph-modal" class="modal-overlay" onclick="closeModal(event)">
+    <div id="graph-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-title" aria-hidden="true" onclick="closeModal(event)">
         <div class="modal-content" onclick="event.stopPropagation()">
             <div class="modal-header">
                 <h3 id="modal-title">Graph Detail</h3>
-                <button class="modal-close" onclick="closeModal(null)">&times;</button>
+                <button type="button" class="modal-close" onclick="closeModal(null)" aria-label="Close modal">&times;</button>
             </div>
             <div class="modal-body">
-                <img id="modal-img" src="" alt="Expanded Graph">
+                <div class="loader-overlay" id="modal-loader"><div class="spinner"></div></div>
+                <div class="error-overlay" id="modal-error" hidden>
+                    <span>Failed to load expanded graph</span>
+                </div>
+                <img id="modal-img" alt="Expanded Graph">
             </div>
         </div>
     </div>

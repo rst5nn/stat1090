@@ -7,6 +7,11 @@ ARCHIVE="$ARCHIVE_DIR/localhost.tar.gz"
 mkdir -p "$ARCHIVE_DIR"
 [[ -d "$SOURCE/localhost" ]] || exit 0
 
+if ! find "$SOURCE/localhost" -name '*.rrd' -size +0c -print -quit 2>/dev/null | grep -q .; then
+    echo "stat1090: no non-empty RRD files to archive, skipping writeback."
+    exit 0
+fi
+
 TMP="$ARCHIVE_DIR/.tmp_$$.tar.gz"
 tar czf "$TMP" -C "$SOURCE" localhost && gzip -t "$TMP" &>/dev/null && {
     mv "$TMP" "$ARCHIVE"

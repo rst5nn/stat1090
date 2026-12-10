@@ -1,7 +1,7 @@
 stat1090_messages    value:DERIVE:0:36000
 stat1090_tracks      value:DERIVE:0:16000
 stat1090_cpu         value:DERIVE:0:6000
-stat1090_dbfs        value:GAUGE:U:0
+stat1090_dbfs        value:GAUGE:U:U
 stat1090_aircraft    total:GAUGE:0:U, positions:GAUGE:0:U
 stat1090_range       value:GAUGE:0:U
 stat1090_mlat        value:GAUGE:0:U

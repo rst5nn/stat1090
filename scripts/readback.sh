@@ -5,13 +5,22 @@ TARGET="/run/collectd"
 
 mkdir -p "$TARGET"
 
-for archive in "$ARCHIVE" /var/lib/collectd/rrd/auto-backup-*.tar.gz; do
+shopt -s nullglob
+backups=(/var/lib/collectd/rrd/auto-backup-*.tar.gz)
+candidates=("$ARCHIVE")
+for ((i=${#backups[@]}-1; i>=0; i--)); do
+    candidates+=("${backups[i]}")
+done
+
+for archive in "${candidates[@]}"; do
     if [[ -f "$archive" ]] && gzip -t "$archive" &>/dev/null; then
-        tar xzf "$archive" -C "$TARGET" 2>/dev/null && {
+        if tar xzf "$archive" -C "$TARGET" 2>/dev/null; then
             find "$TARGET" -name '*.rrd' -size 0 -delete
             echo "stat1090: restored from $archive"
             exit 0
-        }
+        else
+            rm -rf "$TARGET/localhost"
+        fi
     fi
 done
 echo "stat1090: no valid archive, starting fresh."

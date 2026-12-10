@@ -12,8 +12,10 @@ let heartbeatTimer = null;
 let refreshTimer = null;
 let refreshIntervalSeconds = parseInt(localStorage.getItem('stat1090_refresh') || '0', 10);
 let activeTheme = localStorage.getItem('stat1090_theme') || 'dark';
+let refreshGeneration = 0;
+let lastFocusedElement = null;
 
-const GRAPH_TYPES = ['signal', 'range', 'aircraft', 'traffic', 'cpu', 'temperature', 'sensor', 'humidity', 'memory'];
+const GRAPH_TYPES = ['signal', 'range', 'aircraft', 'messages', 'tracks', 'traffic', 'cpu', 'temperature', 'sensor', 'humidity', 'memory'];
 let graphVisibility = JSON.parse(localStorage.getItem('stat1090_graph_visibility') || '{}');
 
 GRAPH_TYPES.forEach(type => {
@@ -111,15 +113,27 @@ function parseUrlParameters() {
     const params = new URLSearchParams(window.location.search);
     
     if (params.has('from') && params.has('till')) {
-        currentMode = 'custom';
-        customFrom = params.get('from');
-        customTill = params.get('till');
+        const rawFrom = params.get('from');
+        const rawTill = params.get('till');
+        const fromDate = new Date(rawFrom);
+        const tillDate = new Date(rawTill);
 
-        document.getElementById('from-time').value = customFrom;
-        document.getElementById('till-time').value = customTill;
+        if (!isNaN(fromDate.getTime()) && !isNaN(tillDate.getTime()) && fromDate < tillDate) {
+            currentMode = 'custom';
+            customFrom = toDatetimeLocalString(fromDate);
+            customTill = toDatetimeLocalString(tillDate);
 
-        document.querySelectorAll('.btn-preset').forEach(btn => btn.classList.remove('active'));
-    } else if (params.has('preset') || params.has('timeframe')) {
+            document.getElementById('from-time').value = customFrom;
+            document.getElementById('till-time').value = customTill;
+
+            document.querySelectorAll('.btn-preset').forEach(btn => {
+                btn.classList.remove('active');
+                btn.setAttribute('aria-pressed', 'false');
+            });
+            return;
+        }
+    }
+    if (params.has('preset') || params.has('timeframe')) {
         const preset = params.get('preset') || params.get('timeframe');
         if (PRESET_LABELS[preset]) {
             selectPreset(preset, false);
@@ -151,20 +165,35 @@ function updatePresetInputTimes(presetKey) {
     if (fromElem) fromElem.value = toDatetimeLocalString(fromDate);
 }
 
+function showRangeError(message) {
+    const errorEl = document.getElementById('range-error');
+    if (errorEl) {
+        errorEl.textContent = message;
+        errorEl.hidden = false;
+    }
+}
+
+function clearRangeError() {
+    const errorEl = document.getElementById('range-error');
+    if (errorEl) {
+        errorEl.textContent = '';
+        errorEl.hidden = true;
+    }
+}
+
 /**
  * Handle quick preset button click
  */
 function selectPreset(presetKey, triggerRefresh = true) {
+    clearRangeError();
     currentMode = 'preset';
     activePreset = presetKey;
 
     // Highlight active preset button
     document.querySelectorAll('.btn-preset').forEach(btn => {
-        if (btn.getAttribute('data-range') === presetKey) {
-            btn.classList.add('active');
-        } else {
-            btn.classList.remove('active');
-        }
+        const isActive = btn.getAttribute('data-range') === presetKey;
+        btn.classList.toggle('active', isActive);
+        btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
     });
 
     updatePresetInputTimes(presetKey);
@@ -181,20 +210,26 @@ function selectPreset(presetKey, triggerRefresh = true) {
  */
 function applyCustomRange(event) {
     if (event) event.preventDefault();
+    clearRangeError();
 
     const fromVal = document.getElementById('from-time').value;
     const tillVal = document.getElementById('till-time').value;
 
     if (!fromVal || !tillVal) {
-        alert('Please select both From and Till date-time values.');
+        showRangeError('Please select both From and Till date-time values.');
         return;
     }
 
     const fromDate = new Date(fromVal);
     const tillDate = new Date(tillVal);
 
+    if (isNaN(fromDate.getTime()) || isNaN(tillDate.getTime())) {
+        showRangeError('Invalid date-time format.');
+        return;
+    }
+
     if (fromDate >= tillDate) {
-        alert('The "From" (Start) date-time must be earlier than "Till" (End) date-time.');
+        showRangeError('The "From" (Start) date-time must be earlier than "Till" (End) date-time.');
         return;
     }
 
@@ -202,7 +237,10 @@ function applyCustomRange(event) {
     customFrom = fromVal;
     customTill = tillVal;
 
-    document.querySelectorAll('.btn-preset').forEach(btn => btn.classList.remove('active'));
+    document.querySelectorAll('.btn-preset').forEach(btn => {
+        btn.classList.remove('active');
+        btn.setAttribute('aria-pressed', 'false');
+    });
 
     updateUrlParams({ from: fromVal, till: tillVal, preset: null });
 
@@ -283,21 +321,66 @@ function getApiGraphUrl(type, fromQuery, tillQuery, timestamp) {
 }
 
 /**
+ * Resolve current query range parameters
+ */
+function getActiveQueryRange() {
+    if (currentMode === 'custom' && customFrom && customTill) {
+        return { fromQuery: customFrom, tillQuery: customTill };
+    }
+    return { fromQuery: activePreset, tillQuery: 'now' };
+}
+
+/**
+ * Load a single graph image with generation guard and error state handling
+ */
+function loadSingleGraph(type, fromQuery, tillQuery, timestamp, generation, onSettled) {
+    const loader = document.getElementById(`loader-${type}`);
+    const errorEl = document.getElementById(`error-${type}`);
+    const img = document.getElementById(`img-${type}`);
+
+    if (loader) loader.classList.add('active');
+    if (errorEl) errorEl.hidden = true;
+
+    const srcUrl = getApiGraphUrl(type, fromQuery, tillQuery, timestamp);
+
+    const tempImg = new Image();
+    tempImg.onload = () => {
+        if (generation !== refreshGeneration) return;
+        if (img) img.src = srcUrl;
+        if (errorEl) errorEl.hidden = true;
+        if (loader) loader.classList.remove('active');
+        if (onSettled) onSettled(true);
+    };
+    tempImg.onerror = () => {
+        if (generation !== refreshGeneration) return;
+        if (loader) loader.classList.remove('active');
+        if (errorEl) errorEl.hidden = false;
+        checkHeartbeat();
+        if (onSettled) onSettled(false);
+    };
+    tempImg.src = srcUrl;
+}
+
+function retryGraph(type) {
+    const timestamp = Math.floor(Date.now() / 1000);
+    const { fromQuery, tillQuery } = getActiveQueryRange();
+    loadSingleGraph(type, fromQuery, tillQuery, timestamp, refreshGeneration);
+}
+
+/**
  * Refresh graph images based on active state (Preset or Custom Range)
  */
 function refreshGraphs() {
+    const generation = ++refreshGeneration;
     const timestamp = Math.floor(Date.now() / 1000);
 
-    let fromQuery = activePreset;
-    let tillQuery = 'now';
+    const { fromQuery, tillQuery } = getActiveQueryRange();
     let displayRangeText = '';
 
     const modeBadge = document.getElementById('mode-badge');
     const rangeDisplay = document.getElementById('active-range-display');
 
     if (currentMode === 'custom' && customFrom && customTill) {
-        fromQuery = customFrom;
-        tillQuery = customTill;
         displayRangeText = `${formatDateDisplay(customFrom)}  ➜  ${formatDateDisplay(customTill)}`;
         if (modeBadge) {
             modeBadge.textContent = 'CUSTOM';
@@ -316,35 +399,25 @@ function refreshGraphs() {
         rangeDisplay.textContent = displayRangeText;
     }
 
-    // Fetch and reload active visible graphs
-    GRAPH_TYPES.forEach(type => {
-        if (graphVisibility[type] === false) return;
+    const visibleTypes = GRAPH_TYPES.filter(type => graphVisibility[type] !== false);
+    let remaining = visibleTypes.length;
+    let anySucceeded = false;
 
-        const loader = document.getElementById(`loader-${type}`);
-        const img = document.getElementById(`img-${type}`);
+    const markSettled = (ok) => {
+        if (generation !== refreshGeneration) return;
+        if (ok) anySucceeded = true;
+        remaining -= 1;
+        if (remaining <= 0 && anySucceeded) {
+            const updatedBadge = document.getElementById('last-updated');
+            if (updatedBadge) {
+                updatedBadge.textContent = `Updated: ${formatMilitaryTime(new Date())}`;
+            }
+        }
+    };
 
-        if (loader) loader.classList.add('active');
-
-        const srcUrl = getApiGraphUrl(type, fromQuery, tillQuery, timestamp);
-
-        const tempImg = new Image();
-        tempImg.onload = () => {
-            if (img) img.src = srcUrl;
-            if (loader) loader.classList.remove('active');
-        };
-        tempImg.onerror = () => {
-            if (loader) loader.classList.remove('active');
-            checkHeartbeat();
-        };
-        tempImg.src = srcUrl;
+    visibleTypes.forEach(type => {
+        loadSingleGraph(type, fromQuery, tillQuery, timestamp, generation, markSettled);
     });
-
-    // Update timestamp badge in 24-hour military time (e.g. 17:08:29)
-    const timeStr = formatMilitaryTime(new Date());
-    const updatedBadge = document.getElementById('last-updated');
-    if (updatedBadge) {
-        updatedBadge.textContent = `Updated: ${timeStr}`;
-    }
 }
 
 function formatMilitaryTime(d = new Date()) {
@@ -377,11 +450,9 @@ function setRefreshInterval(valSeconds) {
 function updateRefreshButtonUI(seconds) {
     document.querySelectorAll('.btn-refresh').forEach(btn => {
         const intervalVal = parseInt(btn.getAttribute('data-interval'), 10);
-        if (intervalVal === seconds) {
-            btn.classList.add('active');
-        } else {
-            btn.classList.remove('active');
-        }
+        const isActive = intervalVal === seconds;
+        btn.classList.toggle('active', isActive);
+        btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
     });
 }
 
@@ -402,31 +473,72 @@ function startAutoRefresh() {
     }
 }
 
+function triggerBlobDownload(blob, filename) {
+    const blobUrl = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = blobUrl;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+}
+
+function showSaveFeedback(buttonEl) {
+    if (!buttonEl) return;
+    const labelEl = buttonEl.querySelector('span');
+    if (!labelEl) return;
+    const original = labelEl.textContent;
+    labelEl.textContent = 'Saved';
+    setTimeout(() => {
+        labelEl.textContent = original;
+    }, 1200);
+}
+
 /**
  * Save/Download Graph PNG Image with formatted filename
  */
 function saveGraphImage(type, buttonEl) {
     const imgEl = document.getElementById(`img-${type}`);
-    if (!imgEl || !imgEl.src) return;
+    if (!imgEl || !imgEl.getAttribute('src')) return;
 
     const filename = generateSaveFilename(type);
 
-    fetch(imgEl.src)
+    if (imgEl.complete && imgEl.naturalWidth > 0) {
+        try {
+            const canvas = document.createElement('canvas');
+            canvas.width = imgEl.naturalWidth;
+            canvas.height = imgEl.naturalHeight;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(imgEl, 0, 0);
+            canvas.toBlob((blob) => {
+                if (blob) {
+                    triggerBlobDownload(blob, filename);
+                    showSaveFeedback(buttonEl);
+                } else {
+                    fetchAndDownloadGraph(imgEl.src, filename, buttonEl);
+                }
+            }, 'image/png');
+            return;
+        } catch (err) {
+            // Fall back to fetch if canvas export is unavailable
+        }
+    }
+
+    fetchAndDownloadGraph(imgEl.src, filename, buttonEl);
+}
+
+function fetchAndDownloadGraph(srcUrl, filename, buttonEl) {
+    fetch(srcUrl)
         .then(response => response.blob())
         .then(blob => {
-            const blobUrl = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = blobUrl;
-            a.download = filename;
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+            triggerBlobDownload(blob, filename);
+            showSaveFeedback(buttonEl);
         })
         .catch(err => {
             console.error('Failed to download graph image:', err);
             const a = document.createElement('a');
-            a.href = imgEl.src;
+            a.href = srcUrl;
             a.download = filename;
             a.target = '_blank';
             a.click();
@@ -435,7 +547,7 @@ function saveGraphImage(type, buttonEl) {
 
 function generateSaveFilename(type) {
     const now = new Date();
-    const tillStr = formatDateNoColons(now);
+    let tillStr = formatDateNoColons(now);
     let fromStr = '';
 
     if (currentMode === 'custom' && customFrom && customTill) {
@@ -474,14 +586,7 @@ function formatDateNoColons(dObj) {
  * Modal Lightbox Viewer
  */
 function openModal(graphType) {
-    let fromQuery = activePreset;
-    let tillQuery = 'now';
-
-    if (currentMode === 'custom' && customFrom && customTill) {
-        fromQuery = customFrom;
-        tillQuery = customTill;
-    }
-
+    const { fromQuery, tillQuery } = getActiveQueryRange();
     const timestamp = Math.floor(Date.now() / 1000);
     const srcUrl = getApiGraphUrl(graphType, fromQuery, tillQuery, timestamp);
 
@@ -499,13 +604,57 @@ function openModal(graphType) {
         'memory': 'Memory Utilization'
     };
 
+    const modal = document.getElementById('graph-modal');
+    const modalImg = document.getElementById('modal-img');
+    const modalLoader = document.getElementById('modal-loader');
+    const modalError = document.getElementById('modal-error');
+
+    lastFocusedElement = document.activeElement;
     document.getElementById('modal-title').textContent = titles[graphType] || 'Graph Details';
-    document.getElementById('modal-img').src = srcUrl;
-    document.getElementById('graph-modal').classList.add('active');
+
+    if (modalError) modalError.hidden = true;
+    if (modalLoader) modalLoader.classList.add('active');
+    if (modalImg) {
+        modalImg.removeAttribute('src');
+        modalImg.onload = () => {
+            if (modalLoader) modalLoader.classList.remove('active');
+        };
+        modalImg.onerror = () => {
+            if (modalLoader) modalLoader.classList.remove('active');
+            if (modalError) modalError.hidden = false;
+        };
+        modalImg.src = srcUrl;
+    }
+
+    if (modal) {
+        modal.classList.add('active');
+        modal.setAttribute('aria-hidden', 'false');
+        const closeBtn = modal.querySelector('.modal-close');
+        if (closeBtn) closeBtn.focus();
+    }
 }
 
 function closeModal(event) {
-    document.getElementById('graph-modal').classList.remove('active');
+    const modal = document.getElementById('graph-modal');
+    const modalImg = document.getElementById('modal-img');
+    const modalLoader = document.getElementById('modal-loader');
+    const modalError = document.getElementById('modal-error');
+
+    if (modal) {
+        modal.classList.remove('active');
+        modal.setAttribute('aria-hidden', 'true');
+    }
+    if (modalLoader) modalLoader.classList.remove('active');
+    if (modalError) modalError.hidden = true;
+    if (modalImg) {
+        modalImg.onload = null;
+        modalImg.onerror = null;
+        modalImg.removeAttribute('src');
+    }
+    if (lastFocusedElement && typeof lastFocusedElement.focus === 'function') {
+        lastFocusedElement.focus();
+        lastFocusedElement = null;
+    }
 }
 
 /**
@@ -537,8 +686,10 @@ function toggleGraphVisibility(type, isVisible) {
         if (isVisible) {
             card.classList.remove('hidden');
             const img = document.getElementById(`img-${type}`);
-            if (img && (!img.src || img.src === window.location.href)) {
-                refreshGraphs();
+            if (img && (!img.getAttribute('src'))) {
+                const timestamp = Math.floor(Date.now() / 1000);
+                const { fromQuery, tillQuery } = getActiveQueryRange();
+                loadSingleGraph(type, fromQuery, tillQuery, timestamp, refreshGeneration);
             }
         } else {
             card.classList.add('hidden');
@@ -596,8 +747,10 @@ function positionDropdown() {
 function toggleGraphSettingsMenu(event) {
     if (event) event.stopPropagation();
     const dropdown = document.getElementById('graph-settings-dropdown');
+    const btn = document.getElementById('graph-settings-btn');
     if (dropdown) {
         const isActive = dropdown.classList.toggle('active');
+        if (btn) btn.setAttribute('aria-expanded', isActive ? 'true' : 'false');
         if (isActive) {
             positionDropdown();
         }
@@ -611,13 +764,23 @@ function initDropdownListeners() {
         if (dropdown && dropdown.classList.contains('active')) {
             if (!dropdown.contains(e.target) && !btn.contains(e.target)) {
                 dropdown.classList.remove('active');
+                if (btn) btn.setAttribute('aria-expanded', 'false');
             }
         }
     });
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
+            const modal = document.getElementById('graph-modal');
+            if (modal && modal.classList.contains('active')) {
+                closeModal(null);
+                return;
+            }
             const dropdown = document.getElementById('graph-settings-dropdown');
-            if (dropdown) dropdown.classList.remove('active');
+            const btn = document.getElementById('graph-settings-btn');
+            if (dropdown && dropdown.classList.contains('active')) {
+                dropdown.classList.remove('active');
+                if (btn) btn.setAttribute('aria-expanded', 'false');
+            }
         }
     });
     window.addEventListener('resize', () => {

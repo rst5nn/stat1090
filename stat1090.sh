@@ -1,7 +1,7 @@
 #!/bin/bash
 # stat1090 graph generator script
 # Supports exact time range filtering via FROM and TILL parameters
-# Graphs supported: range, signal, aircraft
+# Graphs supported: aircraft, range, signal, messages, tracks, traffic, temperature, sensor, humidity, cpu, memory
 
 renice -n 20 -p $$ &>/dev/null || true
 
@@ -79,18 +79,25 @@ if ! mkdir -p "$(dirname "$EMPTY_RRD")" &>/dev/null; then
     EMPTY_RRD="/tmp/stat1090/empty.rrd"
     mkdir -p "$(dirname "$EMPTY_RRD")" &>/dev/null || true
 fi
+EMPTY_AIRCRAFT_RRD="$(dirname "$EMPTY_RRD")/empty_aircraft.rrd"
 
-if [[ ! -f "$EMPTY_RRD" ]]; then
-    if command -v rrdtool &>/dev/null; then
-        rrdtool create "$EMPTY_RRD" --step 60 DS:value:GAUGE:120:U:U RRA:AVERAGE:0.5:1:2880 RRA:MAX:0.5:1:2880 &>/dev/null || true
+if command -v rrdtool &>/dev/null; then
+    if [[ ! -f "$EMPTY_RRD" ]]; then
+        rrdtool create "$EMPTY_RRD" --step 60 DS:value:GAUGE:120:U:U RRA:AVERAGE:0.5:1:2880 RRA:MAX:0.5:1:2880 RRA:MIN:0.5:1:2880 &>/dev/null || true
+    elif ! rrdtool info "$EMPTY_RRD" 2>/dev/null | grep -q 'cf = "MIN"'; then
+        rrdtool create "$EMPTY_RRD" --step 60 DS:value:GAUGE:120:U:U RRA:AVERAGE:0.5:1:2880 RRA:MAX:0.5:1:2880 RRA:MIN:0.5:1:2880 &>/dev/null || true
+    fi
+    if [[ ! -f "$EMPTY_AIRCRAFT_RRD" ]]; then
+        rrdtool create "$EMPTY_AIRCRAFT_RRD" --step 60 DS:total:GAUGE:120:U:U DS:positions:GAUGE:120:U:U RRA:AVERAGE:0.5:1:2880 RRA:MAX:0.5:1:2880 &>/dev/null || true
     fi
 fi
 
 check_rrd() {
+    local fallback="${2:-$EMPTY_RRD}"
     if [[ -f "$1" ]]; then
         echo "$1"
     else
-        echo "$EMPTY_RRD"
+        echo "$fallback"
     fi
 }
 
@@ -166,24 +173,27 @@ case "$TYPE" in
             --lower-limit 0 \
             --units-exponent 0 \
             "TEXTALIGN:center" \
-            "DEF:all=$(check_rrd "$DB_DIR/stat1090_aircraft-recent.rrd"):total:AVERAGE" \
-            "DEF:all_max=$(check_rrd "$DB_DIR/stat1090_aircraft-recent.rrd"):total:MAX" \
-            "DEF:pos=$(check_rrd "$DB_DIR/stat1090_aircraft-recent.rrd"):positions:AVERAGE" \
+            "DEF:all=$(check_rrd "$DB_DIR/stat1090_aircraft-recent.rrd" "$EMPTY_AIRCRAFT_RRD"):total:AVERAGE" \
+            "DEF:all_max=$(check_rrd "$DB_DIR/stat1090_aircraft-recent.rrd" "$EMPTY_AIRCRAFT_RRD"):total:MAX" \
+            "DEF:pos=$(check_rrd "$DB_DIR/stat1090_aircraft-recent.rrd" "$EMPTY_AIRCRAFT_RRD"):positions:AVERAGE" \
             "DEF:mlat=$(check_rrd "$DB_DIR/stat1090_mlat-recent.rrd"):value:AVERAGE" \
             "DEF:tisb=$(check_rrd "$DB_DIR/stat1090_tisb-recent.rrd"):value:AVERAGE" \
             "DEF:rgps=$(check_rrd "$DB_DIR/stat1090_gps-recent.rrd"):value:AVERAGE" \
             "CDEF:tisb0=tisb,UN,0,tisb,IF" \
-            "CDEF:noloc=all,pos,-" \
             "CDEF:cgps=pos,tisb0,-,mlat,-" \
             "CDEF:gps=rgps,UN,cgps,rgps,IF" \
             "VDEF:avgac=all,AVERAGE" \
             "VDEF:maxac=all_max,MAXIMUM" \
+            "VDEF:avggps=gps,AVERAGE" \
+            "VDEF:maxgps=gps,MAXIMUM" \
             "AREA:all#$COLOR_AREA_PRIMARY" \
             "LINE1.5:all#$COLOR_EMERALD:Aircraft Tracked   " \
             "GPRINT:avgac:Avg\:%3.0lf   " \
-            "GPRINT:maxac:Max\:%3.0lf   " \
-            "LINE1.5:gps#$COLOR_CYAN:w/ ADS-B pos.\c" \
-            --watermark "stat1090 | Rendered: $NOW_STR" &>/dev/null
+            "GPRINT:maxac:Max\:%3.0lf\l" \
+            "LINE1.5:gps#$COLOR_CYAN:w/ ADS-B pos.      " \
+            "GPRINT:avggps:Avg\:%3.0lf   " \
+            "GPRINT:maxgps:Max\:%3.0lf\l" \
+            --watermark "stat1090 | Rendered: $NOW_STR" >/dev/null
         ;;
 
     range|"adsb_range")
@@ -235,7 +245,7 @@ case "$TYPE" in
             "GPRINT:min:MIN:%4.1lf $shortlabel   " \
             "LINE1.5:median#$COLOR_AMBER:Median " \
             "GPRINT:median:AVERAGE:%4.1lf $shortlabel\c" \
-            --watermark "stat1090 | Rendered: $NOW_STR" &>/dev/null
+            --watermark "stat1090 | Rendered: $NOW_STR" >/dev/null
         ;;
 
     signal|"signal_level")
@@ -267,24 +277,29 @@ case "$TYPE" in
             "CDEF:messages=msg_local,msg_remote,ADDNAN" \
             "VDEF:strong_total=strong,TOTAL" \
             "VDEF:messages_total=messages,TOTAL" \
-            "CDEF:hundred=messages,UN,100,100,IF" \
-            "CDEF:strong_percent=strong_total,hundred,*,messages_total,/" \
+            "CDEF:strong_percent=messages,POP,messages_total,0,GT,strong_total,100,*,messages_total,/,0,IF" \
             "VDEF:strong_percent_vdef=strong_percent,LAST" \
             "VDEF:avgnoise=noise,AVERAGE" \
             "CDEF:mes=median,UN,signal,median,IF" \
+            "VDEF:maxpeak=peak,MAXIMUM" \
+            "VDEF:avgmes=mes,AVERAGE" \
+            "VDEF:minsig=min,MINIMUM" \
             "CDEF:bot=noise,UN,-45,-45,IF" \
             "CDEF:noise_area=noise,45,+" \
-            "AREA:bot#$CANVAS" \
+            "AREA:bot#00000000" \
             "AREA:noise_area#$COLOR_AREA_PRIMARY:STACK" \
             "LINE1.5:peak#$COLOR_ROSE:Peak Signal   " \
+            "GPRINT:maxpeak:Max\:%5.1lf dBFS   " \
             "LINE1.5:mes#$COLOR_CYAN:Median Signal   " \
+            "GPRINT:avgmes:Avg\:%5.1lf dBFS   " \
             "LINE1.5:min#$COLOR_AMBER:Min Signal   " \
+            "GPRINT:minsig:Min\:%5.1lf dBFS\l" \
             "LINE1.5:noise#$COLOR_EMERALD:Noise Floor   " \
             "LINE1:avgnoise#$COLOR_SILVER:Noise Avg:dashes" \
-            "GPRINT:avgnoise:%4.1lf   " \
+            "GPRINT:avgnoise:%5.1lf dBFS   " \
             "HRULE:-3#$COLOR_SILVER:-3dBFS   :dashes=5,5" \
-            "GPRINT:strong_percent_vdef:Messages > -3dBFS\: %1.1lf%% of messages\c" \
-            --watermark "stat1090 | Rendered: $NOW_STR" &>/dev/null
+            "GPRINT:strong_percent_vdef:Messages > -3dBFS\: %1.1lf%% of messages\l" \
+            --watermark "stat1090 | Rendered: $NOW_STR" >/dev/null
         ;;
 
     messages|"message_rate"|"messages_received")
@@ -315,16 +330,15 @@ case "$TYPE" in
             "VDEF:maxmsg=messages_max,MAXIMUM" \
             "VDEF:strong_total=strong,TOTAL" \
             "VDEF:messages_total=messages,TOTAL" \
-            "CDEF:hundred=messages,UN,100,100,IF" \
-            "CDEF:strong_percent=strong_total,hundred,*,messages_total,/" \
+            "CDEF:strong_percent=messages,POP,messages_total,0,GT,strong_total,100,*,messages_total,/,0,IF" \
             "VDEF:strong_percent_vdef=strong_percent,LAST" \
-            "AREA:messages#$GREEN:Messages Received   " \
-            "LINE1:messages#$EMERALD" \
+            "AREA:messages#$COLOR_AREA_PRIMARY:Messages Received   " \
+            "LINE1:messages#$COLOR_EMERALD" \
             "GPRINT:avgmsg:Avg\:%3.0lf msgs/s   " \
             "GPRINT:maxmsg:Max\:%3.0lf msgs/s   " \
-            "AREA:strong#$ROSE:Messages > -3dBFS" \
+            "AREA:strong#$COLOR_ROSE:Messages > -3dBFS" \
             "GPRINT:strong_percent_vdef: (%1.1lf%% of messages)\c" \
-            --watermark "stat1090 | Rendered: $NOW_STR" &>/dev/null
+            --watermark "stat1090 | Rendered: $NOW_STR" >/dev/null
         ;;
 
     tracks|"tracks_seen"|"adsb_tracks_seen")
@@ -362,14 +376,14 @@ case "$TYPE" in
             "VDEF:max_m=m_ema,MAXIMUM" \
             "VDEF:avg_s=s_ema,AVERAGE" \
             "VDEF:max_s=s_ema,MAXIMUM" \
-            "AREA:m_ema#$GREEN:> 1 message   " \
-            "LINE1:m_ema#$EMERALD" \
+            "AREA:m_ema#$COLOR_AREA_PRIMARY:> 1 message   " \
+            "LINE1:m_ema#$COLOR_EMERALD" \
             "GPRINT:avg_m:Avg\:%4.0lf/h   " \
             "GPRINT:max_m:Max\:%4.0lf/h   " \
-            "AREA:s_ema#$CYAN:Single message:STACK" \
+            "AREA:s_ema#$COLOR_CYAN:Single message:STACK" \
             "GPRINT:avg_s:Avg\:%4.0lf/h   " \
             "GPRINT:max_s:Max\:%4.0lf/h\c" \
-            --watermark "stat1090 | Rendered: $NOW_STR" &>/dev/null
+            --watermark "stat1090 | Rendered: $NOW_STR" >/dev/null
         ;;
 
 
@@ -391,7 +405,6 @@ case "$TYPE" in
             --lower-limit 0 \
             --upper-limit 5 \
             --alt-autoscale-max \
-            --y-grid 1:1 \
             "TEXTALIGN:center" \
             "DEF:landings_raw=$(check_rrd "$DB_DIR/stat1090_ops-landings.rrd"):value:AVERAGE" \
             "DEF:departures_raw=$(check_rrd "$DB_DIR/stat1090_ops-departures.rrd"):value:AVERAGE" \
@@ -411,24 +424,27 @@ case "$TYPE" in
             "AREA:departures#${COLOR_CYAN}44" \
             "LINE2:departures#$COLOR_CYAN:Departures           " \
             "GPRINT:max_departures:Max/Hour\:%3.0lf\c" \
-            --watermark "stat1090 | Rendered: $NOW_STR" &>/dev/null
+            --watermark "stat1090 | Rendered: $NOW_STR" >/dev/null
         ;;
 
     temperature|temp)
         TEMP_RRD=""
         TEMP_SCALE=1
         DB_BASE=$(dirname "$DB_DIR")
-        if [[ -f "$DB_BASE/stat1090-localhost/stat1090_temperature-cpu_thermal.rrd" ]]; then
-            TEMP_RRD="$DB_BASE/stat1090-localhost/stat1090_temperature-cpu_thermal.rrd"
+        if [[ -f "$DB_DIR/stat1090_temperature-cpu_thermal.rrd" ]]; then
+            TEMP_RRD="$DB_DIR/stat1090_temperature-cpu_thermal.rrd"
         else
-            for rrd in "$DB_BASE/stat1090-localhost/stat1090_temperature-"*.rrd; do
+            for rrd in "$DB_DIR/stat1090_temperature-"*.rrd; do
                 if [[ "$rrd" != *"ambient"* && "$rrd" != *"sht30"* && -f "$rrd" ]]; then
                     TEMP_RRD="$rrd"
                     break
                 fi
             done
         fi
-        if [[ -z "$TEMP_RRD" && -f "$DB_BASE/table-localhost/gauge-cpu_temp.rrd" ]]; then
+        if [[ -z "$TEMP_RRD" && -f "$DB_BASE/table-${HOST_NAME}/gauge-cpu_temp.rrd" ]]; then
+            TEMP_RRD="$DB_BASE/table-${HOST_NAME}/gauge-cpu_temp.rrd"
+            TEMP_SCALE=1000
+        elif [[ -z "$TEMP_RRD" && -f "$DB_BASE/table-localhost/gauge-cpu_temp.rrd" ]]; then
             TEMP_RRD="$DB_BASE/table-localhost/gauge-cpu_temp.rrd"
             TEMP_SCALE=1000
         fi
@@ -445,7 +461,7 @@ case "$TYPE" in
             --vertical-label "°C" \
             --right-axis 1:0 \
             --right-axis-label "°C" \
-            --right-axis-format "%1.0lf" \
+            --right-axis-format "%1.1lf" \
             --units-exponent 0 \
             --lower-limit 20 \
             --alt-autoscale-max \
@@ -460,7 +476,7 @@ case "$TYPE" in
             "GPRINT:temp_avg:Avg\:%4.1lf°C   " \
             "GPRINT:temp_max:Max\:%4.1lf°C   " \
             "GPRINT:temp_min:Min\:%4.1lf°C\c" \
-            --watermark "stat1090 | Rendered: $NOW_STR" &>/dev/null
+            --watermark "stat1090 | Rendered: $NOW_STR" >/dev/null
         ;;
 
     sensor|"ambient"|"ambient_temp"|"sensor_temp")
@@ -481,7 +497,7 @@ case "$TYPE" in
             --vertical-label "°C" \
             --right-axis 1:0 \
             --right-axis-label "°C" \
-            --right-axis-format "%1.0lf" \
+            --right-axis-format "%1.1lf" \
             --units-exponent 0 \
             "TEXTALIGN:center" \
             "DEF:temp_raw=${SENSOR_TEMP}:value:AVERAGE" \
@@ -496,7 +512,7 @@ case "$TYPE" in
             "GPRINT:temp_avg:Avg\:%4.1lf°C   " \
             "GPRINT:temp_max:Max\:%4.1lf°C   " \
             "GPRINT:temp_min:Min\:%4.1lf°C\c" \
-            --watermark "stat1090 | Rendered: $NOW_STR" &>/dev/null
+            --watermark "stat1090 | Rendered: $NOW_STR" >/dev/null
         ;;
 
     humidity|"ambient_humidity"|"sensor_humidity"|"hum")
@@ -535,7 +551,7 @@ case "$TYPE" in
             "GPRINT:hum_avg:Avg\:%4.1lf%%  " \
             "GPRINT:hum_max:Max\:%4.1lf%%  " \
             "GPRINT:hum_min:Min\:%4.1lf%%\c" \
-            --watermark "stat1090 | Rendered: $NOW_STR" &>/dev/null
+            --watermark "stat1090 | Rendered: $NOW_STR" >/dev/null
         ;;
 
     cpu|"cpu_utilization"|"cpu_usage")
@@ -571,16 +587,16 @@ case "$TYPE" in
             "VDEF:max_reader=reader,MAXIMUM" \
             "VDEF:avg_bg=bg,AVERAGE" \
             "VDEF:max_bg=bg,MAXIMUM" \
-            "AREA:demod#${COLOR_EMERALD}aa:Demodulator   " \
+            "AREA:demod#${COLOR_EMERALD}aa:Demodulator      " \
             "GPRINT:avg_demod:Avg\:%4.1lf%%   " \
-            "GPRINT:max_demod:Max\:%4.1lf%%   " \
-            "AREA:reader#${COLOR_CYAN}aa:USB/Reader   :STACK" \
+            "GPRINT:max_demod:Max\:%4.1lf%%\l" \
+            "AREA:reader#${COLOR_CYAN}aa:USB/Reader       :STACK" \
             "GPRINT:avg_reader:Avg\:%4.1lf%%   " \
-            "GPRINT:max_reader:Max\:%4.1lf%%   " \
-            "AREA:bg#${COLOR_INDIGO}aa:Background/Other   :STACK" \
+            "GPRINT:max_reader:Max\:%4.1lf%%\l" \
+            "AREA:bg#${COLOR_INDIGO}aa:Background/Other :STACK" \
             "GPRINT:avg_bg:Avg\:%4.1lf%%   " \
-            "GPRINT:max_bg:Max\:%4.1lf%%\c" \
-            --watermark "stat1090 | Rendered: $NOW_STR" &>/dev/null
+            "GPRINT:max_bg:Max\:%4.1lf%%\l" \
+            --watermark "stat1090 | Rendered: $NOW_STR" >/dev/null
         ;;
 
     memory|mem)
@@ -598,9 +614,8 @@ case "$TYPE" in
             "${COLORS[@]}" \
             --title "Memory Utilization" \
             --vertical-label "Bytes" \
-            --right-axis 0.0000000009313225746154785:0 \
+            --right-axis 1:0 \
             --right-axis-label "Bytes" \
-            --right-axis-format "%1.1lf G" \
             -b 1024 \
             -M \
             --lower-limit 0 \
@@ -613,15 +628,15 @@ case "$TYPE" in
             "VDEF:buffers_last=buffers,LAST" \
             "VDEF:cached_last=cached,LAST" \
             "VDEF:free_last=free,LAST" \
-            "AREA:used#${COLOR_EMERALD}aa:Used\::STACK" \
+            "AREA:used#${COLOR_EMERALD}aa:Used\:" \
             "GPRINT:used_last:%4.1lf%sB   " \
             "AREA:buffers#${COLOR_INDIGO}aa:Buffers\::STACK" \
             "GPRINT:buffers_last:%4.1lf%sB   " \
             "AREA:cached#${COLOR_CYAN}aa:Cache\::STACK" \
             "GPRINT:cached_last:%4.1lf%sB   " \
-            "AREA:free#${MGRID}aa:Free\::STACK" \
+            "AREA:free#${COLOR_SILVER}88:Free\::STACK" \
             "GPRINT:free_last:%4.1lf%sB\c" \
-            --watermark "stat1090 | Rendered: $NOW_STR" &>/dev/null
+            --watermark "stat1090 | Rendered: $NOW_STR" >/dev/null
         ;;
 
     *)

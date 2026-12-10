@@ -9,8 +9,10 @@ import os
 import sys
 import re
 import time
+import json
 import tempfile
 import subprocess
+import threading
 import urllib.parse
 from http.server import HTTPServer, SimpleHTTPRequestHandler
 from socketserver import ThreadingMixIn
@@ -19,17 +21,24 @@ from datetime import datetime
 class ThreadingHTTPServer(ThreadingMixIn, HTTPServer):
     """Multithreaded HTTP server handling concurrent graph requests cleanly."""
     daemon_threads = True
+    allow_reuse_address = True
 
 PORT = int(os.environ.get("PORT", "8080"))
 HOST = os.environ.get("HOST", "0.0.0.0")
 BASE_DIR = os.path.dirname(os.path.realpath(__file__))
 HTML_DIR = os.path.join(BASE_DIR, "html")
+GRAPH_CACHE_TTL = int(os.environ.get("GRAPH_CACHE_TTL", "20"))
+GRAPH_CACHE_MAX = 64
+MAX_CONCURRENT_RENDERS = int(os.environ.get("MAX_CONCURRENT_RENDERS", "4"))
+
+RENDER_SEMAPHORE = threading.BoundedSemaphore(MAX_CONCURRENT_RENDERS)
+_CACHE_LOCK = threading.Lock()
+_GRAPH_CACHE = {}
 
 def find_stat_sh():
     candidates = [
         os.path.join(BASE_DIR, "stat1090.sh"),
         "/usr/share/stat1090/stat1090.sh",
-        "/home/yk/proj/stat1090/stat1090.sh"
     ]
     for candidate in candidates:
         if os.path.exists(candidate):
@@ -37,42 +46,78 @@ def find_stat_sh():
     return candidates[0]
 
 STAT_SH = find_stat_sh()
-ALLOWED_GRAPHS = {'stat1090', 'messages', 'messages_received', 'message_rate', 'aircraft', 'aircraft_seen', 'tracks', 'tracks_seen', 'adsb_tracks_seen', 'range', 'adsb_range', 'signal', 'signal_level', 'traffic', 'landings', 'departures', 'arrivals', 'cpu', 'cpu_usage', 'cpu_utilization', 'temperature', 'temp', 'memory', 'mem', 'sensor', 'ambient', 'sht30', 'environment', 'humidity', 'ambient_humidity', 'sensor_humidity', 'hum', 'ambient_temp', 'sensor_temp'}
+STATUS_GRAPHS = [
+    "aircraft", "range", "signal", "messages", "tracks",
+    "traffic", "cpu", "temperature", "memory", "sensor", "humidity"
+]
+ALLOWED_GRAPHS = {
+    'messages', 'messages_received', 'message_rate',
+    'aircraft', 'aircraft_seen',
+    'tracks', 'tracks_seen', 'adsb_tracks_seen',
+    'range', 'adsb_range',
+    'signal', 'signal_level',
+    'traffic', 'landings', 'departures', 'arrivals',
+    'cpu', 'cpu_usage', 'cpu_utilization',
+    'temperature', 'temp',
+    'memory', 'mem',
+    'sensor', 'ambient', 'sht30', 'environment', 'ambient_temp', 'sensor_temp',
+    'humidity', 'ambient_humidity', 'sensor_humidity', 'hum',
+}
 
 def sanitize_time_param(val):
-    """Sanitize time inputs to prevent shell injection while allowing timestamps, dates, and relative formats."""
+    """Sanitize time inputs to prevent option/shell injection while allowing timestamps, dates, and relative formats."""
     if not val:
         return ""
     val = val.strip()
+    if val.startswith("--"):
+        return ""
     # Allow epoch numbers, relative times like 24h, 7d, ISO strings like 2026-07-22T10:00:00Z
     if re.match(r'^[a-zA-Z0-9\:\-\+\._]{1,64}$', val):
         return val
     return ""
 
+def sanitize_host_param(val):
+    """Sanitize host parameter to prevent path traversal."""
+    if not val:
+        return "localhost"
+    val = val.strip()
+    if ".." in val or val.startswith("-") or val.startswith("."):
+        return "localhost"
+    if re.match(r'^[a-zA-Z0-9._-]{1,64}$', val):
+        return val
+    return "localhost"
+
 class Stat1090RequestHandler(SimpleHTTPRequestHandler):
+    timeout = 10
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=HTML_DIR, **kwargs)
 
     def do_HEAD(self):
-        return self.do_GET()
+        return self._dispatch_request(send_body=False)
 
     def do_GET(self):
+        return self._dispatch_request(send_body=True)
+
+    def _dispatch_request(self, send_body=True):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
         query = urllib.parse.parse_qs(parsed.query)
 
         # Dynamic graph generation endpoint
-        if path.endswith("/api/graph") or path.endswith("/graph") or path in ("/api/graph", "/graph", "/graphs"):
-            return self.handle_graph_request(query)
-        
+        if path in ("/api/graph", "/stat1090/api/graph", "/graph", "/graphs"):
+            return self.handle_graph_request(query, send_body=send_body)
+
         # API status endpoint
-        if path.endswith("/api/status") or path in ("/api/status", "/status"):
-            return self.handle_status_request()
+        if path in ("/api/status", "/stat1090/api/status", "/status"):
+            return self.handle_status_request(send_body=send_body)
 
         # Fallback to serving static HTML assets
-        return super().do_GET()
+        if send_body:
+            return super().do_GET()
+        return super().do_HEAD()
 
-    def handle_graph_request(self, query):
+    def handle_graph_request(self, query, send_body=True):
         graph_type = query.get("type", query.get("graph", ["aircraft"]))[0]
         from_val = query.get("from", ["24h"])[0]
         till_val = query.get("till", ["now"])[0]
@@ -103,12 +148,12 @@ class Stat1090RequestHandler(SimpleHTTPRequestHandler):
             graph_type = "humidity"
 
         if graph_type not in ALLOWED_GRAPHS:
-            self.send_error(400, f"Invalid graph type. Allowed: {', '.join(ALLOWED_GRAPHS)}")
+            self.send_error(400, f"Invalid graph type. Allowed: {', '.join(sorted(ALLOWED_GRAPHS))}")
             return
 
         clean_from = sanitize_time_param(from_val) or "24h"
         clean_till = sanitize_time_param(till_val) or "now"
-        clean_host = sanitize_time_param(host_val) or "localhost"
+        clean_host = sanitize_host_param(host_val)
 
         # Convert ISO datetime (e.g. 2026-07-22T14:30) to epoch timestamp if passed from datetime-local input
         clean_from = self.convert_iso_to_epoch(clean_from)
@@ -119,40 +164,64 @@ class Stat1090RequestHandler(SimpleHTTPRequestHandler):
         else:
             theme_val = "dark"
 
+        cache_key = (graph_type, clean_from, clean_till, clean_host, theme_val)
+        now_ts = time.time()
+        if GRAPH_CACHE_TTL > 0:
+            with _CACHE_LOCK:
+                cached = _GRAPH_CACHE.get(cache_key)
+                if cached and (now_ts - cached[0]) < GRAPH_CACHE_TTL:
+                    return self._send_png(cached[1], send_body=send_body)
+
+        acquired = RENDER_SEMAPHORE.acquire(timeout=10)
+        if not acquired:
+            self.send_error(503, "Server busy rendering graphs")
+            return
+
         # Generate PNG in temporary file
         with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp_file:
             tmp_path = tmp_file.name
 
         try:
-            stat_script = find_stat_sh()
-            cmd = ["bash", stat_script, graph_type, tmp_path, clean_from, clean_till, clean_host, "", theme_val]
+            cmd = ["bash", STAT_SH, graph_type, tmp_path, clean_from, clean_till, clean_host, "", theme_val]
             result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=15)
 
             if result.returncode == 0 and os.path.exists(tmp_path) and os.path.getsize(tmp_path) > 0:
                 with open(tmp_path, "rb") as f:
                     png_data = f.read()
 
-                self.send_response(200)
-                self.send_header("Content-Type", "image/png")
-                self.send_header("Content-Length", str(len(png_data)))
-                self.send_header("Cache-Control", "no-cache, no-store, must-revalidate")
-                self.send_header("Pragma", "no-cache")
-                self.send_header("Expires", "0")
-                self.end_headers()
-                self.wfile.write(png_data)
+                if GRAPH_CACHE_TTL > 0:
+                    with _CACHE_LOCK:
+                        if len(_GRAPH_CACHE) >= GRAPH_CACHE_MAX:
+                            oldest_key = min(_GRAPH_CACHE, key=lambda k: _GRAPH_CACHE[k][0])
+                            del _GRAPH_CACHE[oldest_key]
+                        _GRAPH_CACHE[cache_key] = (time.time(), png_data)
+
+                self._send_png(png_data, send_body=send_body)
             else:
-                err_msg = result.stderr or f"Graph script exited with code {result.returncode}."
+                err_msg = result.stderr.strip() or f"Graph script exited with code {result.returncode}."
                 print(f"[ERROR] Graph generation failed for {graph_type}: {err_msg}", file=sys.stderr)
-                self.send_error(500, f"Graph generation error: {err_msg}")
+                self.send_error(500, "Graph generation failed")
         except Exception as e:
             print(f"[ERROR] Exception generating graph {graph_type}: {str(e)}", file=sys.stderr)
-            self.send_error(500, f"Server error generating graph: {str(e)}")
+            self.send_error(500, "Internal server error")
         finally:
+            RENDER_SEMAPHORE.release()
             if os.path.exists(tmp_path):
                 try:
                     os.remove(tmp_path)
                 except OSError:
                     pass
+
+    def _send_png(self, png_data, send_body=True):
+        self.send_response(200)
+        self.send_header("Content-Type", "image/png")
+        self.send_header("Content-Length", str(len(png_data)))
+        self.send_header("Cache-Control", "no-cache, no-store, must-revalidate")
+        self.send_header("Pragma", "no-cache")
+        self.send_header("Expires", "0")
+        self.end_headers()
+        if send_body:
+            self.wfile.write(png_data)
 
     def convert_iso_to_epoch(self, val):
         if not val or val == "now":
@@ -167,8 +236,7 @@ class Stat1090RequestHandler(SimpleHTTPRequestHandler):
                     pass
         return val
 
-    def handle_status_request(self):
-        import json
+    def handle_status_request(self, send_body=True):
         db_dir = "/var/lib/collectd/rrd"
         if os.path.exists("/run/collectd/localhost"):
             db_dir = "/run/collectd"
@@ -178,7 +246,7 @@ class Stat1090RequestHandler(SimpleHTTPRequestHandler):
             "status": "online",
             "time": datetime.now().isoformat(),
             "epoch": int(time.time()),
-            "graphs": ["signal", "range", "aircraft", "traffic", "cpu", "temperature", "sensor", "humidity", "memory"],
+            "graphs": STATUS_GRAPHS,
             "db_path": db_dir,
             "rrdtool_installed": os.path.exists("/usr/bin/rrdtool") or os.path.exists("/usr/local/bin/rrdtool")
         }
@@ -190,7 +258,8 @@ class Stat1090RequestHandler(SimpleHTTPRequestHandler):
         self.send_header("Pragma", "no-cache")
         self.send_header("Expires", "0")
         self.end_headers()
-        self.wfile.write(body)
+        if send_body:
+            self.wfile.write(body)
 
 def main():
     print(f"Starting stat1090 server on {HOST}:{PORT}")
