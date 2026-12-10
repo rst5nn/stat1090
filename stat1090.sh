@@ -180,7 +180,8 @@ case "$TYPE" in
             "DEF:tisb=$(check_rrd "$DB_DIR/stat1090_tisb-recent.rrd"):value:AVERAGE" \
             "DEF:rgps=$(check_rrd "$DB_DIR/stat1090_gps-recent.rrd"):value:AVERAGE" \
             "CDEF:tisb0=tisb,UN,0,tisb,IF" \
-            "CDEF:cgps=pos,tisb0,-,mlat,-" \
+            "CDEF:cgps_raw=pos,tisb0,-,mlat,-" \
+            "CDEF:cgps=cgps_raw,0,LT,0,cgps_raw,IF" \
             "CDEF:gps=rgps,UN,cgps,rgps,IF" \
             "VDEF:avgac=all,AVERAGE" \
             "VDEF:maxac=all_max,MAXIMUM" \
@@ -357,11 +358,13 @@ case "$TYPE" in
             --right-axis-label "Tracks/Hour" \
             --units-exponent 0 \
             --lower-limit 0 \
+            --rigid \
             "TEXTALIGN:center" \
             "DEF:all=$(check_rrd "$DB_DIR/stat1090_tracks-all.rrd"):value:AVERAGE" \
             "DEF:single=$(check_rrd "$DB_DIR/stat1090_tracks-single_message.rrd"):value:AVERAGE" \
             "CDEF:s=single,3600,*" \
-            "CDEF:m=all,3600,*,s,-" \
+            "CDEF:m_raw=all,3600,*,s,-" \
+            "CDEF:m=m_raw,0,LT,0,m_raw,IF" \
             "CDEF:s8=s,480,TRENDNAN,4.1,*" \
             "CDEF:m8=m,480,TRENDNAN,4.1,*" \
             "CDEF:s4=s,240,TRENDNAN,2.6,*" \
