@@ -83,12 +83,10 @@ EMPTY_AIRCRAFT_RRD="$(dirname "$EMPTY_RRD")/empty_aircraft.rrd"
 
 if command -v rrdtool &>/dev/null; then
     if [[ ! -f "$EMPTY_RRD" ]]; then
-        rrdtool create "$EMPTY_RRD" --step 60 DS:value:GAUGE:120:U:U RRA:AVERAGE:0.5:1:2880 RRA:MAX:0.5:1:2880 RRA:MIN:0.5:1:2880 &>/dev/null || true
-    elif ! rrdtool info "$EMPTY_RRD" 2>/dev/null | grep -q 'cf = "MIN"'; then
-        rrdtool create "$EMPTY_RRD" --step 60 DS:value:GAUGE:120:U:U RRA:AVERAGE:0.5:1:2880 RRA:MAX:0.5:1:2880 RRA:MIN:0.5:1:2880 &>/dev/null || true
+        rrdtool create "$EMPTY_RRD" --step 60 DS:value:GAUGE:120:U:U RRA:AVERAGE:0.5:1:2880 &>/dev/null || true
     fi
     if [[ ! -f "$EMPTY_AIRCRAFT_RRD" ]]; then
-        rrdtool create "$EMPTY_AIRCRAFT_RRD" --step 60 DS:total:GAUGE:120:U:U DS:positions:GAUGE:120:U:U RRA:AVERAGE:0.5:1:2880 RRA:MAX:0.5:1:2880 &>/dev/null || true
+        rrdtool create "$EMPTY_AIRCRAFT_RRD" --step 60 DS:total:GAUGE:120:U:U DS:positions:GAUGE:120:U:U RRA:AVERAGE:0.5:1:2880 &>/dev/null || true
     fi
 fi
 
@@ -174,7 +172,7 @@ case "$TYPE" in
             --units-exponent 0 \
             "TEXTALIGN:center" \
             "DEF:all=$(check_rrd "$DB_DIR/stat1090_aircraft-recent.rrd" "$EMPTY_AIRCRAFT_RRD"):total:AVERAGE" \
-            "DEF:all_max=$(check_rrd "$DB_DIR/stat1090_aircraft-recent.rrd" "$EMPTY_AIRCRAFT_RRD"):total:MAX" \
+            "DEF:all_max=$(check_rrd "$DB_DIR/stat1090_aircraft-recent.rrd" "$EMPTY_AIRCRAFT_RRD"):total:AVERAGE:reduce=MAX" \
             "DEF:pos=$(check_rrd "$DB_DIR/stat1090_aircraft-recent.rrd" "$EMPTY_AIRCRAFT_RRD"):positions:AVERAGE" \
             "DEF:mlat=$(check_rrd "$DB_DIR/stat1090_mlat-recent.rrd"):value:AVERAGE" \
             "DEF:tisb=$(check_rrd "$DB_DIR/stat1090_tisb-recent.rrd"):value:AVERAGE" \
@@ -227,9 +225,9 @@ case "$TYPE" in
             --units-exponent 0 \
             --lower-limit 0 \
             "TEXTALIGN:center" \
-            "DEF:drange=$(check_rrd "$DB_DIR/stat1090_range-max_range.rrd"):value:MAX" \
+            "DEF:drange=$(check_rrd "$DB_DIR/stat1090_range-max_range.rrd"):value:AVERAGE:reduce=MAX" \
             "DEF:drange_a=$(check_rrd "$DB_DIR/stat1090_range-max_range.rrd"):value:AVERAGE" \
-            "DEF:dmin=$(check_rrd "$DB_DIR/stat1090_range-minimum.rrd"):value:MIN" \
+            "DEF:dmin=$(check_rrd "$DB_DIR/stat1090_range-minimum.rrd"):value:AVERAGE:reduce=MIN" \
             "DEF:dmedian=$(check_rrd "$DB_DIR/stat1090_range-median.rrd"):value:AVERAGE" \
             "CDEF:range=drange,$unitconv,*" \
             "CDEF:range_a=drange_a,$unitconv,*" \
@@ -268,9 +266,9 @@ case "$TYPE" in
             --rigid \
             "TEXTALIGN:center" \
             "DEF:signal=$(check_rrd "$DB_DIR/stat1090_dbfs-signal.rrd"):value:AVERAGE" \
-            "DEF:min=$(check_rrd "$DB_DIR/stat1090_dbfs-min_signal.rrd"):value:MIN" \
+            "DEF:min=$(check_rrd "$DB_DIR/stat1090_dbfs-min_signal.rrd"):value:AVERAGE:reduce=MIN" \
             "DEF:median=$(check_rrd "$DB_DIR/stat1090_dbfs-median.rrd"):value:AVERAGE" \
-            "DEF:peak=$(check_rrd "$DB_DIR/stat1090_dbfs-peak_signal.rrd"):value:MAX" \
+            "DEF:peak=$(check_rrd "$DB_DIR/stat1090_dbfs-peak_signal.rrd"):value:AVERAGE:reduce=MAX" \
             "DEF:noise=$(check_rrd "$DB_DIR/stat1090_dbfs-noise.rrd"):value:AVERAGE" \
             "DEF:msg_local=$(check_rrd "$DB_DIR/stat1090_messages-local_accepted.rrd"):value:AVERAGE" \
             "DEF:msg_remote=$(check_rrd "$DB_DIR/stat1090_messages-remote_accepted.rrd"):value:AVERAGE" \
@@ -321,9 +319,9 @@ case "$TYPE" in
             --lower-limit 0 \
             "TEXTALIGN:center" \
             "DEF:msg_local=$(check_rrd "$DB_DIR/stat1090_messages-local_accepted.rrd"):value:AVERAGE" \
-            "DEF:msg_local_max=$(check_rrd "$DB_DIR/stat1090_messages-local_accepted.rrd"):value:MAX" \
+            "DEF:msg_local_max=$(check_rrd "$DB_DIR/stat1090_messages-local_accepted.rrd"):value:AVERAGE:reduce=MAX" \
             "DEF:msg_remote=$(check_rrd "$DB_DIR/stat1090_messages-remote_accepted.rrd"):value:AVERAGE" \
-            "DEF:msg_remote_max=$(check_rrd "$DB_DIR/stat1090_messages-remote_accepted.rrd"):value:MAX" \
+            "DEF:msg_remote_max=$(check_rrd "$DB_DIR/stat1090_messages-remote_accepted.rrd"):value:AVERAGE:reduce=MAX" \
             "DEF:strong=$(check_rrd "$DB_DIR/stat1090_messages-strong_signals.rrd"):value:AVERAGE" \
             "CDEF:messages=msg_local,msg_remote,ADDNAN" \
             "CDEF:messages_max=msg_local_max,msg_remote_max,ADDNAN" \

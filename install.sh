@@ -52,8 +52,9 @@ cp "$REPO"/backup-collectd.sh "$IPATH/"
 cp "$REPO"/stat1090.db "$IPATH/"
 cp -r "$REPO"/html/* "$IPATH/html/"
 cp "$REPO"/scripts/*.sh "$IPATH/scripts/"
+cp "$REPO"/scripts/*.py "$IPATH/scripts/"
 cp "$REPO"/scripts/malarky.conf "$IPATH/scripts/"
-chmod +x "$IPATH"/scripts/*.sh "$IPATH"/*.sh
+chmod +x "$IPATH"/scripts/*.sh "$IPATH"/scripts/*.py "$IPATH"/*.sh
 
 # 5. Config files (preserve user config, backup pre-stat1090 collectd.conf)
 if [[ ! -f /etc/default/stat1090.conf ]]; then
@@ -123,8 +124,26 @@ if [[ -d /etc/lighttpd/conf-available ]]; then
     fi
 fi
 
-# 12. Restart collectd and stat1090
-systemctl restart collectd
+# 12. Migrate existing RRDs (if any) to 31-day 1-minute layout, then start services
+systemctl stop collectd 2>/dev/null || true
+
+if [[ ! -d /run/collectd/localhost ]] && [[ -f /var/lib/collectd/rrd/localhost.tar.gz ]]; then
+    /bin/bash "$IPATH/scripts/readback.sh" || true
+fi
+
+if [[ -d /run/collectd/localhost ]]; then
+    MIGRATE_ARGS=(--exact-only)
+    if [[ -n "${RRD_MIGRATE_OPTS+x}" ]]; then
+        read -r -a MIGRATE_ARGS <<< "$RRD_MIGRATE_OPTS" || true
+    fi
+    python3 "$IPATH/scripts/migrate-rrd.py" /run/collectd/localhost \
+        "${MIGRATE_ARGS[@]}" \
+        --backup-archive /var/lib/collectd/rrd/localhost.tar.gz \
+        --writeback-script "$IPATH/scripts/writeback.sh" || \
+        echo "Warning: RRD migration reported errors; continuing with service startup."
+fi
+
+systemctl start collectd
 systemctl restart stat1090
 
 echo "---------------------------------------------------"
