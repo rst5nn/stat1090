@@ -49,12 +49,13 @@ cp "$REPO"/stat1090.py "$IPATH/"
 cp "$REPO"/stat1090-server.py "$IPATH/"
 cp "$REPO"/service-stat1090.sh "$IPATH/"
 cp "$REPO"/backup-collectd.sh "$IPATH/"
+cp "$REPO"/export-bigquery.py "$IPATH/"
 cp "$REPO"/stat1090.db "$IPATH/"
 cp -r "$REPO"/html/* "$IPATH/html/"
 cp "$REPO"/scripts/*.sh "$IPATH/scripts/"
 cp "$REPO"/scripts/*.py "$IPATH/scripts/"
 cp "$REPO"/scripts/malarky.conf "$IPATH/scripts/"
-chmod +x "$IPATH"/scripts/*.sh "$IPATH"/scripts/*.py "$IPATH"/*.sh
+chmod +x "$IPATH"/scripts/*.sh "$IPATH"/scripts/*.py "$IPATH"/*.sh "$IPATH"/export-bigquery.py
 
 # 5. Config files (preserve user config, backup pre-stat1090 collectd.conf)
 if [[ ! -f /etc/default/stat1090.conf ]]; then
@@ -80,6 +81,26 @@ EOF
 limit_history = true
 # Maximum number of days selectable in the web UI when limit_history = true
 max_history_days = 30
+EOF
+    fi
+    if ! grep -q "\[bigquery\]" /etc/default/stat1090.conf; then
+        cat >> /etc/default/stat1090.conf <<'EOF'
+
+[bigquery]
+# Enable daily batch export of 1-minute metrics to Google BigQuery (true/false)
+enabled = false
+# GCP Project ID (leave empty to use project_id from credentials_file)
+project_id =
+# BigQuery dataset name (created automatically if missing)
+dataset = stat1090
+# BigQuery table name (DAY-partitioned on ts, created automatically if missing)
+table = metrics_1m
+# BigQuery dataset location (e.g. US, EU, us-central1, europe-west1)
+location = US
+# Path to GCP Service Account JSON key file (chmod 600 recommended)
+credentials_file = /etc/stat1090-bigquery-key.json
+# Host label stored in the 'host' column
+host_label = localhost
 EOF
     fi
 fi
@@ -119,12 +140,14 @@ cp "$REPO"/stat1090.service /etc/systemd/system/stat1090.service
 systemctl daemon-reload
 systemctl enable stat1090.service
 
-# 10. Daily cron tasks (flush & backup)
+# 10. Daily cron tasks (flush, backup, and optional BigQuery export)
 cat > /etc/cron.d/stat1090 <<'EOF'
 # stat1090: restart collectd daily to flush RAM to disk
 42 23 * * * root /bin/systemctl restart collectd
 # stat1090: daily RRD backup
 0 1 * * * root /usr/share/stat1090/backup-collectd.sh >> /var/log/stat1090-backup.log 2>&1
+# stat1090: daily BigQuery batch export (no-op unless [bigquery] enabled = true)
+15 1 * * * root /usr/bin/python3 /usr/share/stat1090/export-bigquery.py >> /var/log/stat1090-bigquery.log 2>&1
 EOF
 
 # 11. Lighttpd integration if present
