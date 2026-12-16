@@ -101,6 +101,10 @@ location = US
 credentials_file = /etc/stat1090-bigquery-key.json
 # Host label stored in the 'host' column
 host_label = localhost
+# Receiver installation location label stored in 'host_location' (e.g. home-roof, office, cabin)
+host_location = unset
+# Antenna model / setup label stored in 'antenna' (e.g. stock, flightaware-66cm, diy-collinear)
+antenna = unset
 EOF
     fi
 fi

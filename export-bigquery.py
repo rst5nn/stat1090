@@ -87,6 +87,8 @@ def get_table_schema():
     fields = [
         {"name": "ts", "type": "TIMESTAMP", "mode": "REQUIRED"},
         {"name": "host", "type": "STRING", "mode": "NULLABLE"},
+        {"name": "host_location", "type": "STRING", "mode": "NULLABLE"},
+        {"name": "antenna", "type": "STRING", "mode": "NULLABLE"},
     ]
     for col_name, col_type, _, _, _ in METRIC_SPECS:
         fields.append({"name": col_name, "type": col_type, "mode": "NULLABLE"})
@@ -114,6 +116,8 @@ def load_config(config_path=None):
         "location": "US",
         "credentials_file": "/etc/stat1090-bigquery-key.json",
         "host_label": "localhost",
+        "host_location": "unset",
+        "antenna": "unset",
         "config_path": resolved,
     }
     if not resolved:
@@ -131,6 +135,8 @@ def load_config(config_path=None):
             "bigquery", "credentials_file", fallback="/etc/stat1090-bigquery-key.json"
         ).strip()
         cfg["host_label"] = parser.get("bigquery", "host_label", fallback="localhost").strip() or "localhost"
+        cfg["host_location"] = parser.get("bigquery", "host_location", fallback="unset").strip() or "unset"
+        cfg["antenna"] = parser.get("bigquery", "antenna", fallback="unset").strip() or "unset"
     return cfg
 
 
@@ -250,11 +256,13 @@ def transform_value(raw_val, transform):
     return round(raw_val, 6)
 
 
-def collect_day_rows(rrd_dir, utc_date, host_label):
+def collect_day_rows(rrd_dir, utc_date, host_label, host_location="unset", antenna="unset"):
     """Collect all 1-minute metric rows for UTC date `utc_date` (datetime.date)."""
     start_dt = datetime.datetime(utc_date.year, utc_date.month, utc_date.day, tzinfo=datetime.timezone.utc)
     start_ts = int(start_dt.timestamp())
     end_ts = start_ts + 86400
+    resolved_location = (host_location or "").strip() or "unset"
+    resolved_antenna = (antenna or "").strip() or "unset"
 
     # Cache fetches per RRD file (stat1090_aircraft-recent.rrd supplies 2 columns)
     fetch_cache = {}
@@ -278,7 +286,12 @@ def collect_day_rows(rrd_dir, utc_date, host_label):
             row = by_ts.get(ts)
             if row is None:
                 ts_iso = datetime.datetime.fromtimestamp(ts, tz=datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-                row = {"ts": ts_iso, "host": host_label}
+                row = {
+                    "ts": ts_iso,
+                    "host": host_label,
+                    "host_location": resolved_location,
+                    "antenna": resolved_antenna,
+                }
                 by_ts[ts] = row
             row[col_name] = transform_value(ds_map[ds_name], transform)
 
@@ -424,7 +437,7 @@ def ensure_dataset_and_table(project_id, dataset, table, location, token):
                     "tableId": table,
                 },
                 "timePartitioning": {"type": "DAY", "field": "ts"},
-                "clustering": {"fields": ["host"]},
+                "clustering": {"fields": ["host", "host_location", "antenna"]},
                 "schema": {"fields": get_table_schema()},
             },
         )
@@ -545,6 +558,8 @@ def main():
     )
     parser.add_argument("--config", help="Path to stat1090.conf (default: /etc/default/stat1090.conf)")
     parser.add_argument("--db-dir", help="Override RRD root directory (default: /run/collectd or /var/lib/collectd/rrd)")
+    parser.add_argument("--host-location", help="Override receiver installation location label (e.g. home-roof)")
+    parser.add_argument("--antenna", help="Override antenna model/setup label (e.g. flightaware-66cm)")
     parser.add_argument("--date", help="Specific UTC date to export (YYYY-MM-DD). Defaults to yesterday (UTC).")
     parser.add_argument("--days", type=int, help="Export the last N complete UTC days (e.g. --days 30 for backfill).")
     parser.add_argument("--include-today", action="store_true", help="Export today's partial UTC day.")
@@ -569,10 +584,13 @@ def main():
         print(f"[ERROR] RRD directory not found: {rrd_dir}", file=sys.stderr)
         return 1
 
+    host_location = (args.host_location.strip() if args.host_location is not None else cfg["host_location"]) or "unset"
+    antenna = (args.antenna.strip() if args.antenna is not None else cfg["antenna"]) or "unset"
+
     all_dumped_rows = []
     day_payloads = []
     for d in target_dates:
-        rows = collect_day_rows(rrd_dir, d, cfg["host_label"])
+        rows = collect_day_rows(rrd_dir, d, cfg["host_label"], host_location=host_location, antenna=antenna)
         print(f"[+] {d.isoformat()} (UTC): collected {len(rows)} 1-minute rows from {rrd_dir}")
         if rows:
             day_payloads.append((d, rows))
