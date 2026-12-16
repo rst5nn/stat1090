@@ -14,6 +14,10 @@ let refreshIntervalSeconds = parseInt(localStorage.getItem('stat1090_refresh') |
 let activeTheme = localStorage.getItem('stat1090_theme') || 'dark';
 let refreshGeneration = 0;
 let lastFocusedElement = null;
+let uiConfig = {
+    limit_history: true,
+    max_history_days: 30
+};
 
 const GRAPH_TYPES = ['signal', 'range', 'aircraft', 'messages', 'tracks', 'traffic', 'cpu', 'temperature', 'sensor', 'humidity', 'memory'];
 let graphVisibility = JSON.parse(localStorage.getItem('stat1090_graph_visibility') || '{}');
@@ -31,17 +35,19 @@ const PRESET_LABELS = {
     '7d': 'Last 7 Days'
 };
 
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
     initTheme();
     initGraphVisibility();
     initDragAndDrop();
     initDateTimeInputs();
-    parseUrlParameters();
     initRefreshButtons();
+    initDropdownListeners();
+    await checkHeartbeat();
+    updateDateTimeLimits();
+    parseUrlParameters();
     refreshGraphs();
     startAutoRefresh();
-    startHeartbeat();
-    initDropdownListeners();
+    startHeartbeat(false);
 });
 
 /**
@@ -82,6 +88,102 @@ function applyTheme(theme) {
     }
 }
 
+function isHistoryLimitActive() {
+    return Boolean(uiConfig.limit_history) && Number(uiConfig.max_history_days) > 0;
+}
+
+function getHistoryBounds(now = new Date()) {
+    const maxDays = Number(uiConfig.max_history_days) || 30;
+    const maxDurationMs = maxDays * 24 * 60 * 60 * 1000;
+    const minDate = new Date(now.getTime() - maxDurationMs);
+    return { now, minDate, maxDays, maxDurationMs };
+}
+
+function getPresetDurationMs(presetKey) {
+    if (!presetKey) return 0;
+    const hoursMatch = presetKey.match(/^(\d+)h$/);
+    const daysMatch = presetKey.match(/^(\d+)d$/);
+    const minsMatch = presetKey.match(/^(\d+)m$/);
+    if (hoursMatch) return parseInt(hoursMatch[1], 10) * 3600 * 1000;
+    if (daysMatch) return parseInt(daysMatch[1], 10) * 24 * 3600 * 1000;
+    if (minsMatch) return parseInt(minsMatch[1], 10) * 60 * 1000;
+    return 0;
+}
+
+function applyUiConfig(cfg) {
+    if (!cfg || typeof cfg !== 'object') return;
+    if (typeof cfg.limit_history === 'boolean') {
+        uiConfig.limit_history = cfg.limit_history;
+    }
+    if (cfg.max_history_days !== undefined && !isNaN(Number(cfg.max_history_days))) {
+        uiConfig.max_history_days = Number(cfg.max_history_days);
+    }
+    updateDateTimeLimits();
+}
+
+function updateDateTimeLimits() {
+    const fromElem = document.getElementById('from-time');
+    const tillElem = document.getElementById('till-time');
+    const backBtn = document.getElementById('btn-back-1d');
+    const presetBtns = document.querySelectorAll('.btn-preset');
+
+    if (isHistoryLimitActive()) {
+        const { minDate, maxDays, maxDurationMs } = getHistoryBounds();
+        const minStr = toDatetimeLocalString(minDate);
+
+        if (fromElem) fromElem.min = minStr;
+        if (tillElem) tillElem.min = minStr;
+
+        presetBtns.forEach(btn => {
+            const key = btn.getAttribute('data-range');
+            const exceeds = getPresetDurationMs(key) > maxDurationMs;
+            btn.disabled = exceeds;
+            btn.title = exceeds ? `Exceeds ${maxDays}-day history limit` : '';
+        });
+
+        if (backBtn) {
+            const fromDate = fromElem && fromElem.value ? new Date(fromElem.value) : null;
+            const atLimit = Boolean(fromDate && !isNaN(fromDate.getTime()) && fromDate.getTime() <= minDate.getTime() + 60 * 1000);
+            backBtn.disabled = atLimit;
+            backBtn.title = atLimit
+                ? `Reached the ${maxDays}-day history limit`
+                : 'Shift timeframe back 1 day';
+        }
+    } else {
+        if (fromElem) fromElem.removeAttribute('min');
+        if (tillElem) tillElem.removeAttribute('min');
+
+        presetBtns.forEach(btn => {
+            btn.disabled = false;
+            btn.title = '';
+        });
+
+        if (backBtn) {
+            backBtn.disabled = false;
+            backBtn.title = 'Shift timeframe back 1 day';
+        }
+    }
+}
+
+function validateTimeRange(fromDate, tillDate) {
+    if (fromDate >= tillDate) {
+        return 'The "From" (Start) date-time must be earlier than "Till" (End) date-time.';
+    }
+
+    if (isHistoryLimitActive()) {
+        const { minDate, maxDays, maxDurationMs } = getHistoryBounds();
+        const toleranceMs = 60 * 1000;
+        if (fromDate.getTime() < minDate.getTime() - toleranceMs) {
+            return `History is limited to the last ${maxDays} days (earliest: ${formatDateDisplay(toDatetimeLocalString(minDate))}).`;
+        }
+        if ((tillDate.getTime() - fromDate.getTime()) > maxDurationMs + toleranceMs) {
+            return `Selected time range cannot exceed ${maxDays} days.`;
+        }
+    }
+
+    return null;
+}
+
 /**
  * Initialize datetime-local inputs with 24-hour military default (last 2 hours).
  */
@@ -89,8 +191,25 @@ function initDateTimeInputs() {
     const now = new Date();
     const past2h = new Date(now.getTime() - (2 * 60 * 60 * 1000));
 
-    document.getElementById('till-time').value = toDatetimeLocalString(now);
-    document.getElementById('from-time').value = toDatetimeLocalString(past2h);
+    const tillElem = document.getElementById('till-time');
+    const fromElem = document.getElementById('from-time');
+
+    if (tillElem) tillElem.value = toDatetimeLocalString(now);
+    if (fromElem) fromElem.value = toDatetimeLocalString(past2h);
+
+    [fromElem, tillElem].forEach(el => {
+        if (!el) return;
+        el.addEventListener('input', () => {
+            clearRangeError();
+            updateDateTimeLimits();
+        });
+        el.addEventListener('change', () => {
+            clearRangeError();
+            updateDateTimeLimits();
+        });
+    });
+
+    updateDateTimeLimits();
 }
 
 /**
@@ -119,6 +238,11 @@ function parseUrlParameters() {
         const tillDate = new Date(rawTill);
 
         if (!isNaN(fromDate.getTime()) && !isNaN(tillDate.getTime()) && fromDate < tillDate) {
+            const rangeErr = validateTimeRange(fromDate, tillDate);
+            if (rangeErr) {
+                showRangeError(rangeErr);
+                return;
+            }
             currentMode = 'custom';
             customFrom = toDatetimeLocalString(fromDate);
             customTill = toDatetimeLocalString(tillDate);
@@ -130,6 +254,7 @@ function parseUrlParameters() {
                 btn.classList.remove('active');
                 btn.setAttribute('aria-pressed', 'false');
             });
+            updateDateTimeLimits();
             return;
         }
     }
@@ -186,6 +311,13 @@ function clearRangeError() {
  */
 function selectPreset(presetKey, triggerRefresh = true) {
     clearRangeError();
+    if (isHistoryLimitActive()) {
+        const { maxDays, maxDurationMs } = getHistoryBounds();
+        if (getPresetDurationMs(presetKey) > maxDurationMs) {
+            showRangeError(`Preset "${presetKey}" exceeds the ${maxDays}-day history limit.`);
+            return;
+        }
+    }
     currentMode = 'preset';
     activePreset = presetKey;
 
@@ -197,6 +329,7 @@ function selectPreset(presetKey, triggerRefresh = true) {
     });
 
     updatePresetInputTimes(presetKey);
+    updateDateTimeLimits();
 
     updateUrlParams({ preset: presetKey, from: null, till: null });
 
@@ -211,6 +344,7 @@ function selectPreset(presetKey, triggerRefresh = true) {
 function applyCustomRange(event) {
     if (event) event.preventDefault();
     clearRangeError();
+    updateDateTimeLimits();
 
     const fromVal = document.getElementById('from-time').value;
     const tillVal = document.getElementById('till-time').value;
@@ -228,8 +362,9 @@ function applyCustomRange(event) {
         return;
     }
 
-    if (fromDate >= tillDate) {
-        showRangeError('The "From" (Start) date-time must be earlier than "Till" (End) date-time.');
+    const validationError = validateTimeRange(fromDate, tillDate);
+    if (validationError) {
+        showRangeError(validationError);
         return;
     }
 
@@ -242,6 +377,7 @@ function applyCustomRange(event) {
         btn.setAttribute('aria-pressed', 'false');
     });
 
+    updateDateTimeLimits();
     updateUrlParams({ from: fromVal, till: tillVal, preset: null });
 
     refreshGraphs();
@@ -282,8 +418,22 @@ function shiftBack1d() {
     }
 
     const ONE_DAY_MS = 24 * 60 * 60 * 1000;
-    const newFromDate = new Date(fromDate.getTime() - ONE_DAY_MS);
-    const newTillDate = new Date(tillDate.getTime() - ONE_DAY_MS);
+    let newFromDate = new Date(fromDate.getTime() - ONE_DAY_MS);
+    let newTillDate = new Date(tillDate.getTime() - ONE_DAY_MS);
+
+    if (isHistoryLimitActive()) {
+        const { now, minDate, maxDays, maxDurationMs } = getHistoryBounds();
+        if (fromDate.getTime() <= minDate.getTime() + 60 * 1000) {
+            showRangeError(`History is limited to the last ${maxDays} days (earliest: ${formatDateDisplay(toDatetimeLocalString(minDate))}).`);
+            updateDateTimeLimits();
+            return;
+        }
+        if (newFromDate.getTime() < minDate.getTime()) {
+            const windowMs = Math.min(Math.max(tillDate.getTime() - fromDate.getTime(), 60 * 1000), maxDurationMs);
+            newFromDate = new Date(minDate.getTime());
+            newTillDate = new Date(Math.min(now.getTime(), newFromDate.getTime() + windowMs));
+        }
+    }
 
     document.getElementById('from-time').value = toDatetimeLocalString(newFromDate);
     document.getElementById('till-time').value = toDatetimeLocalString(newTillDate);
@@ -943,6 +1093,9 @@ async function checkHeartbeat() {
 
         if (response.ok) {
             const data = await response.json();
+            if (data && data.ui) {
+                applyUiConfig(data.ui);
+            }
             if (data && data.status === 'online') {
                 if (statusText) statusText.textContent = 'Connected';
                 if (pulseDot) pulseDot.classList.remove('disconnected', 'offline');
@@ -959,8 +1112,8 @@ async function checkHeartbeat() {
     }
 }
 
-function startHeartbeat() {
+function startHeartbeat(runImmediately = true) {
     if (heartbeatTimer) clearInterval(heartbeatTimer);
-    checkHeartbeat();
+    if (runImmediately) checkHeartbeat();
     heartbeatTimer = setInterval(checkHeartbeat, 15000);
 }

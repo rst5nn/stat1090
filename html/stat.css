@@ -183,9 +183,15 @@ body {
     white-space: nowrap;
 }
 
-.btn:hover {
+.btn:hover:not(:disabled) {
     border-color: var(--border-hover);
     background: var(--bg-card-hover);
+}
+
+.btn:disabled,
+.btn-segmented-item:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
 }
 
 .btn:focus-visible,

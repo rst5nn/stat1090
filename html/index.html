@@ -141,7 +141,7 @@
 
         <!-- Compact Control Bar -->
         <section class="control-panel">
-            <form id="time-range-form" onsubmit="applyCustomRange(event)" class="control-row">
+            <form id="time-range-form" onsubmit="applyCustomRange(event)" class="control-row" novalidate>
                 <!-- Preset Segmented Group -->
                 <div class="control-group">
                     <span class="control-label">Preset:</span>
@@ -168,7 +168,7 @@
                     <div class="action-buttons">
                         <button type="submit" class="btn btn-primary btn-sm" id="btn-apply">Apply</button>
                         <button type="button" class="btn btn-secondary btn-sm" onclick="setLiveNow()" title="Set 'Till' to current time">Now</button>
-                        <button type="button" class="btn btn-secondary btn-sm" onclick="shiftBack1d()" title="Shift timeframe back 1 day">Back 1d</button>
+                        <button type="button" class="btn btn-secondary btn-sm" id="btn-back-1d" onclick="shiftBack1d()" title="Shift timeframe back 1 day">Back 1d</button>
                     </div>
                 </div>
 

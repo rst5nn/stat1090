@@ -59,8 +59,9 @@ chmod +x "$IPATH"/scripts/*.sh "$IPATH"/scripts/*.py "$IPATH"/*.sh
 # 5. Config files (preserve user config, backup pre-stat1090 collectd.conf)
 if [[ ! -f /etc/default/stat1090.conf ]]; then
     cp "$REPO"/stat1090.conf /etc/default/stat1090.conf
-elif ! grep -q "\[sensor\]" /etc/default/stat1090.conf; then
-    cat >> /etc/default/stat1090.conf <<'EOF'
+else
+    if ! grep -q "\[sensor\]" /etc/default/stat1090.conf; then
+        cat >> /etc/default/stat1090.conf <<'EOF'
 
 [sensor]
 # Enable SHT30 I2C temperature & humidity sensor collection (true/false)
@@ -70,6 +71,17 @@ i2c_bus = 2
 # I2C device address in hex (default 0x44)
 i2c_addr = 0x44
 EOF
+    fi
+    if ! grep -q "\[ui\]" /etc/default/stat1090.conf; then
+        cat >> /etc/default/stat1090.conf <<'EOF'
+
+[ui]
+# Enforce maximum history/time-range limit in the web UI (true/false)
+limit_history = true
+# Maximum number of days selectable in the web UI when limit_history = true
+max_history_days = 30
+EOF
+    fi
 fi
 if [[ -f /etc/collectd/collectd.conf ]] && [[ ! -f /etc/collectd/collectd.conf.pre-stat1090 ]]; then
     cp /etc/collectd/collectd.conf /etc/collectd/collectd.conf.pre-stat1090

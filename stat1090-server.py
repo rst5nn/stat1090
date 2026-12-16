@@ -10,6 +10,7 @@ import sys
 import re
 import time
 import json
+import configparser
 import tempfile
 import subprocess
 import threading
@@ -34,6 +35,62 @@ MAX_CONCURRENT_RENDERS = int(os.environ.get("MAX_CONCURRENT_RENDERS", "4"))
 RENDER_SEMAPHORE = threading.BoundedSemaphore(MAX_CONCURRENT_RENDERS)
 _CACHE_LOCK = threading.Lock()
 _GRAPH_CACHE = {}
+_UI_CONF_LOCK = threading.Lock()
+_UI_CONF_CACHE = {"path": None, "mtime": None, "value": {"limit_history": True, "max_history_days": 30}}
+
+
+def _resolve_config_path():
+    env_path = os.environ.get("STAT1090_CONF")
+    candidates = [
+        env_path,
+        "/etc/default/stat1090.conf",
+        os.path.join(BASE_DIR, "stat1090.conf"),
+    ]
+    for path in candidates:
+        if path and os.path.isfile(path):
+            return path
+    return None
+
+
+def get_ui_config():
+    """Read [ui] settings from stat1090.conf with mtime caching."""
+    defaults = {"limit_history": True, "max_history_days": 30}
+    conf_path = _resolve_config_path()
+    if not conf_path:
+        return dict(defaults)
+
+    try:
+        mtime = os.path.getmtime(conf_path)
+    except OSError:
+        return dict(defaults)
+
+    with _UI_CONF_LOCK:
+        if _UI_CONF_CACHE["path"] == conf_path and _UI_CONF_CACHE["mtime"] == mtime:
+            return dict(_UI_CONF_CACHE["value"])
+
+        limit_history = defaults["limit_history"]
+        max_history_days = defaults["max_history_days"]
+        try:
+            parser = configparser.ConfigParser()
+            parser.read(conf_path)
+            if parser.has_section("ui"):
+                limit_history = parser.getboolean("ui", "limit_history", fallback=True)
+                max_history_days = parser.getint("ui", "max_history_days", fallback=30)
+        except Exception as exc:
+            print(f"[WARN] Failed to read [ui] from {conf_path}: {exc}", file=sys.stderr)
+
+        if max_history_days <= 0:
+            limit_history = False
+            max_history_days = 0
+
+        value = {
+            "limit_history": bool(limit_history),
+            "max_history_days": int(max_history_days),
+        }
+        _UI_CONF_CACHE["path"] = conf_path
+        _UI_CONF_CACHE["mtime"] = mtime
+        _UI_CONF_CACHE["value"] = value
+        return dict(value)
 
 def find_stat_sh():
     candidates = [
@@ -248,7 +305,8 @@ class Stat1090RequestHandler(SimpleHTTPRequestHandler):
             "epoch": int(time.time()),
             "graphs": STATUS_GRAPHS,
             "db_path": db_dir,
-            "rrdtool_installed": os.path.exists("/usr/bin/rrdtool") or os.path.exists("/usr/local/bin/rrdtool")
+            "rrdtool_installed": os.path.exists("/usr/bin/rrdtool") or os.path.exists("/usr/local/bin/rrdtool"),
+            "ui": get_ui_config()
         }
         body = json.dumps(status, indent=2).encode('utf-8')
         self.send_response(200)
